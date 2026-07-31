@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SignalShelf Capture</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <header><span class="mark">|||</span><strong>SignalShelf</strong></header>
+      <p class="intro">Capture posts you want to return to. No X API or account credentials needed.</p>
+      <button id="capture" class="primary" type="button">Save current X post <kbd>⌘⇧S</kbd></button>
+      <button id="export" class="secondary" type="button">Export loaded Likes / Bookmarks</button>
+      <section class="history-panel" aria-labelledby="history-title">
+        <div class="history-heading"><span id="history-title">Historical import</span><span id="history-count" aria-live="polite">0 collected</span></div>
+        <p>On X Likes or Bookmarks, start collecting and scroll. SignalShelf keeps every post it sees, even after X removes older posts from the page.</p>
+        <button id="start-history" class="secondary history-action" type="button">Start collecting this page</button>
+        <button id="finish-history" class="secondary history-action" type="button">Download collected history</button>
+        <button id="clear-history" class="text-action" type="button">Clear collected history</button>
+      </section>
+      <p class="hint">For a complete backfill: collect Likes, then collect Bookmarks, then download once and import the JSON in SignalShelf. Re-imports safely merge duplicates.</p>
+      <label for="app-url">SignalShelf app URL</label>
+      <div class="url-row"><input id="app-url" type="url" placeholder="https://your-app.vercel.app" /><button id="save-url" type="button">Save</button></div>
+      <p id="status" role="status" aria-live="polite"></p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

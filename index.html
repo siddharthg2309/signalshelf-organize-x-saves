@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="description" content="A private, local-first reading library for X Likes and Bookmarks." />
+    <title>SignalShelf — your X reading library</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#library">Skip to library</a>
+    <div class="app-frame">
+      <aside class="sidebar" aria-label="SignalShelf navigation">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>SignalShelf</span>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Library shelves">
+          <p class="nav-label">LIBRARY</p>
+          <button class="shelf-link is-active" type="button" data-view="all"><span>All saved</span><b id="all-count">0</b></button>
+          <button class="shelf-link" type="button" data-view="read-next"><span>Read next</span><b id="next-count">0</b></button>
+          <button class="shelf-link" type="button" data-view="inbox"><span>Inbox</span><b id="inbox-count">0</b></button>
+          <button class="shelf-link" type="button" data-view="reference"><span>Reference</span><b id="reference-count">0</b></button>
+        </nav>
+
+        <section class="sidebar-section" aria-labelledby="source-heading">
+          <p class="nav-label" id="source-heading">SOURCE</p>
+          <label class="source-option"><input type="checkbox" value="liked" checked /><span class="source-dot liked"></span><span>Likes</span></label>
+          <label class="source-option"><input type="checkbox" value="bookmarked" checked /><span class="source-dot bookmarked"></span><span>Bookmarks</span></label>
+          <label class="source-option"><input type="checkbox" value="captured" checked /><span class="source-dot captured"></span><span>New captures</span></label>
+        </section>
+
+        <div class="sidebar-footer">
+          <button id="import-button" class="sidebar-action" type="button"><span aria-hidden="true">↥</span> Import old Likes / Bookmarks</button>
+          <button id="export-button" class="sidebar-action" type="button"><span aria-hidden="true">↓</span> Export your library</button>
+          <input id="import-file" type="file" accept=".json,.csv" hidden />
+          <p class="privacy-note"><span aria-hidden="true"></span> Stored privately in this browser</p>
+        </div>
+      </aside>
+
+      <main id="library" class="main-content">
+        <header class="topbar">
+          <div class="breadcrumb"><span>Library</span><i aria-hidden="true">/</i><strong id="view-title">All saved</strong></div>
+          <div class="top-actions">
+            <button id="open-capture" class="button button-secondary" type="button">Save manually</button>
+            <button id="open-capture-primary" class="button button-primary" type="button"><span aria-hidden="true">+</span> Save a find</button>
+          </div>
+        </header>
+
+        <section class="signal-hero" aria-labelledby="hero-heading">
+          <div class="hero-copy">
+            <p class="eyebrow">YOUR READING DESK</p>
+            <h1 id="hero-heading">Turn passing signals into <span>useful context.</span></h1>
+            <p>SignalShelf keeps your X Likes, Bookmarks, and fresh captures together—then makes the right idea easy to find when you need it.</p>
+            <div class="capture-path" aria-label="SignalShelf workflow">
+              <span><b>01</b> Capture</span><i aria-hidden="true"></i><span><b>02</b> Categorize</span><i aria-hidden="true"></i><span><b>03</b> Read</span>
+            </div>
+          </div>
+          <article id="queue-card" class="queue-card" aria-label="Your next item to read"></article>
+        </section>
+
+        <section class="shortcut-banner" aria-label="X shortcut workflow">
+          <div class="shortcut-icon" aria-hidden="true">⌘</div>
+          <div>
+            <strong>Save from X without leaving your flow.</strong>
+            <p>Use the SignalShelf extension shortcut on any X post. New finds land in Inbox; you can categorize them later.</p>
+          </div>
+          <button id="open-capture-banner" class="text-button" type="button">Save manually <span aria-hidden="true">→</span></button>
+        </section>
+
+        <section class="library-toolbar" aria-label="Search and filter your library">
+          <label class="search-field" for="search-input"><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="Search titles, authors, notes, or topics" autocomplete="off" /><kbd>/</kbd></label>
+          <div class="toolbar-selects">
+            <label class="visually-hidden" for="tag-filter">Filter by topic</label><select id="tag-filter"><option value="">All topics</option></select>
+            <label class="visually-hidden" for="sort-select">Sort saved signals</label><select id="sort-select"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="priority">Read next first</option></select>
+          </div>
+        </section>
+
+        <div class="workspace-grid">
+          <section class="collection" aria-labelledby="collection-title">
+            <div class="collection-heading">
+              <div><p class="eyebrow">THE COLLECTION</p><h2 id="collection-title"><span id="visible-count">0</span> saved signals</h2></div>
+              <div class="view-switcher" role="group" aria-label="Choose collection layout"><button class="is-active" data-layout="cards" type="button" aria-label="Card layout">▦</button><button data-layout="compact" type="button" aria-label="Compact layout">☷</button></div>
+            </div>
+            <div id="library-grid" class="library-grid" aria-live="polite"></div>
+            <div id="empty-state" class="empty-state" hidden>
+              <span aria-hidden="true">⌁</span><h3>Nothing matches this shelf.</h3><p>Change a filter or save the next post worth returning to.</p><button id="empty-capture" class="button button-primary" type="button">Save a find</button>
+            </div>
+          </section>
+
+          <aside class="insight-rail" aria-label="Library summary">
+            <section class="rail-card">
+              <p class="eyebrow">AT A GLANCE</p>
+              <dl class="stats-list"><div><dt>Saved signals</dt><dd id="stat-total">0</dd></div><div><dt>Active topics</dt><dd id="stat-topics">0</dd></div><div><dt>Read through</dt><dd id="stat-read">0%</dd></div></dl>
+            </section>
+            <section class="rail-card rail-card-accent">
+              <p class="eyebrow">HISTORICAL CLEANUP</p>
+              <h2>Bring your old saves back to life.</h2>
+              <p>Use the extension’s history collector while scrolling Likes and Bookmarks, then import one JSON file here. We retain every source on each item.</p>
+              <button id="rail-import" class="button button-dark" type="button">Import a file <span aria-hidden="true">↥</span></button>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <dialog id="capture-dialog" class="capture-dialog" aria-labelledby="capture-title">
+      <form id="capture-form" method="dialog">
+        <div class="dialog-header"><div><p id="capture-kicker" class="eyebrow">NEW SIGNAL</p><h2 id="capture-title">Save this for later.</h2></div><button id="close-capture" class="icon-button" type="button" aria-label="Close save form">×</button></div>
+        <div class="form-grid">
+          <label class="form-field field-wide">Title <span>Required</span><input name="title" required maxlength="180" placeholder="What do you want to remember?" /></label>
+          <label class="form-field field-wide">Author or account <small>Optional</small><input name="author" maxlength="120" placeholder="The person or publication behind it" /></label>
+          <label class="form-field">Source<select name="origin"><option value="captured">New capture</option><option value="liked">Like</option><option value="bookmarked">Bookmark</option><option value="liked,bookmarked">Like + Bookmark</option></select></label>
+          <label class="form-field">Reading state<select name="status"><option value="inbox">Inbox</option><option value="read-next">Read next</option><option value="reference">Reference</option><option value="read">Already read</option></select></label>
+          <label class="form-field field-wide">X post URL <small>Optional</small><input name="source_post_url" type="url" placeholder="https://x.com/…/status/…" /></label>
+          <label class="form-field field-wide">Article or resource URL <small>Optional</small><input name="outbound_url" type="url" placeholder="https://example.com/article" /></label>
+          <label class="form-field field-wide">Topics <small>Comma separated</small><input name="topics" placeholder="distributed systems, databases" /></label>
+          <label class="form-field field-wide">Why keep it? <small>Optional</small><textarea name="note" rows="3" placeholder="A small note makes future retrieval much easier."></textarea></label>
+        </div>
+        <div class="dialog-footer"><p>Your library stays in this browser.</p><button id="capture-submit" class="button button-primary" type="submit">Save to library <span aria-hidden="true">→</span></button></div>
+      </form>
+    </dialog>
+
+    <template id="item-template">
+      <article class="signal-card">
+        <div class="card-header"><div class="origin-pills"></div><button class="more-button" type="button" aria-label="Move item to its next reading state" title="Move to next reading state">•••</button></div>
+        <div class="card-body"><p class="card-meta"></p><h3></h3><p class="card-note"></p></div>
+        <div class="card-footer"><div class="tag-list"></div><div class="card-actions"></div></div>
+      </article>
+    </template>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
