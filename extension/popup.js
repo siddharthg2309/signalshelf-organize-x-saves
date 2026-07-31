@@ -14,7 +14,7 @@ document.querySelector("#save-url").addEventListener("click", async () => {
   } catch { setStatus("Enter a valid http or https URL.", true); }
 });
 
-document.querySelector("#capture").addEventListener("click", () => send("save-current-post", "Saved post opened in SignalShelf."));
+document.querySelector("#capture").addEventListener("click", () => send("save-current-post", "Saved. Keep reading—open SignalShelf later to organize."));
 document.querySelector("#export").addEventListener("click", () => send("export-loaded-posts", "Exported currently loaded posts."));
 document.querySelector("#start-history").addEventListener("click", () => send("start-history-collection", "Collection is running. Scroll this X page; every visible post will be retained."));
 document.querySelector("#finish-history").addEventListener("click", () => send("finish-history-collection", "Downloaded collected history. Import it in SignalShelf."));

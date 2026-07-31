@@ -49,19 +49,24 @@ async function saveCurrentPost() {
   const tab = await getActiveXTab();
   const payload = await chrome.tabs.sendMessage(tab.id, { type: "extract-current-post" });
   if (!payload?.title) throw new Error("Could not find an X post. Open a post or place it near the top of your X feed.");
-  const { appUrl = DEFAULT_APP_URL } = await chrome.storage.sync.get("appUrl");
-  const url = new URL(appUrl);
-  url.search = new URLSearchParams({
-    capture: "1",
-    title: payload.title.slice(0, 800),
-    author: payload.author || "X post",
-    origin: Array.isArray(payload.origin) ? payload.origin.join(",") : payload.origin || "captured",
-    post: payload.source_post_url || "",
-    outbound: payload.outbound_url || "",
-    note: payload.note || "",
-  }).toString();
-  await chrome.tabs.create({ url: url.toString() });
-  return { origin: payload.origin || "captured" };
+  const result = await appendPendingCapture(payload);
+  return { origin: payload.origin || "captured", pending: true, count: result.count };
+}
+
+async function appendPendingCapture(item) {
+  const { pendingCaptures = [] } = await chrome.storage.local.get("pendingCaptures");
+  const byKey = new Map(pendingCaptures.map((entry) => [getItemKey(entry), entry]));
+  const key = getItemKey(item);
+  const existing = byKey.get(key);
+  if (existing) {
+    existing.origin = mergeOrigins(existing.origin, item.origin);
+    existing.outbound_url ||= item.outbound_url || "";
+  } else {
+    byKey.set(key, { ...item, origin: mergeOrigins([], item.origin) });
+  }
+  const next = [...byKey.values()];
+  await chrome.storage.local.set({ pendingCaptures: next });
+  return { count: next.length };
 }
 
 async function exportLoadedPosts() {

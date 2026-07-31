@@ -28,6 +28,7 @@ function makeArticle({ id, text, author = "Ada @ada", external = "https://exampl
 let articles = [makeArticle({ id: 1, text: "A post about cache invalidation" }), makeArticle({ id: 1, text: "A post about cache invalidation" })];
 const document = {
   body: {},
+  addEventListener() {},
   querySelector(selector) {
     if (selector === 'article [data-testid="tweetText"]') return { closest: () => articles[0] };
     if (selector === "article") return articles[0];

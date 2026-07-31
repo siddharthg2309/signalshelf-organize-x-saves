@@ -127,3 +127,13 @@ function startCollectionObserver() {
   collectionObserver = new MutationObserver(() => queueHistoryCollection());
   collectionObserver.observe(document.body, { childList: true, subtree: true });
 }
+
+// Arc opens extension popups for command shortcuts, so this direct page shortcut saves immediately.
+document.addEventListener("keydown", (event) => {
+  const editable = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+  const isQuickSave = event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.code === "KeyS";
+  if (editable || !isQuickSave) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  chrome.runtime.sendMessage({ type: "save-current-post" }, () => void chrome.runtime.lastError);
+}, true);

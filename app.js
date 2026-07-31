@@ -166,7 +166,7 @@ function createCard(item, index) {
   fragment.querySelector(".tag-list").innerHTML = topics.slice(0, 3).map((topic) => `<span class="tag">${escapeHtml(titleCase(topic))}</span>`).join("");
   const url = getItemUrl(item);
   fragment.querySelector(".card-actions").innerHTML = `${url ? `<a class="action-button" href="${safeUrl(url)}" target="_blank" rel="noreferrer">Open</a>` : ""}<button class="action-button" type="button" data-action="edit" data-id="${escapeAttribute(item.id)}">Organize</button><button class="action-button" type="button" data-action="toggle-read" data-id="${escapeAttribute(item.id)}">${item.status === "read" ? "Unread" : "Read"}</button>`;
-  fragment.querySelector(".more-button").addEventListener("click", () => cycleStatus(item.id));
+  fragment.querySelector(".more-button").addEventListener("click", (event) => openCardMenu(item.id, event.currentTarget));
   return fragment;
 }
 
@@ -180,6 +180,53 @@ function cycleStatus(id) {
   showToast(`Moved to ${titleCase(item.status)}.`);
 }
 
+let closeCardMenuListener;
+
+function closeCardMenu() {
+  document.querySelector(".card-menu")?.remove();
+  closeCardMenuListener?.();
+  closeCardMenuListener = undefined;
+}
+
+function openCardMenu(id, anchor) {
+  closeCardMenu();
+  const item = state.items.find((entry) => entry.id === id);
+  if (!item) return;
+  const menu = document.createElement("div");
+  menu.className = "card-menu";
+  menu.setAttribute("role", "menu");
+  menu.setAttribute("aria-label", "Actions for saved signal");
+  [["organize", "Organize signal", false], ["cycle", "Move to next shelf", false], ["delete", "Delete signal", true]].forEach(([action, label, dangerous]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.dataset.cardMenuAction = action;
+    button.textContent = label;
+    if (dangerous) button.classList.add("is-danger");
+    menu.append(button);
+  });
+  document.body.append(menu);
+  const rect = anchor.getBoundingClientRect();
+  const menuWidth = menu.offsetWidth;
+  menu.style.left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)) + "px";
+  menu.style.top = Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - menu.offsetHeight - 12)) + "px";
+  menu.querySelector("button").focus();
+  menu.addEventListener("click", (event) => {
+    const action = event.target.closest("[data-card-menu-action]")?.dataset.cardMenuAction;
+    if (!action) return;
+    closeCardMenu();
+    if (action === "organize") openCapture(id);
+    if (action === "cycle") cycleStatus(id);
+    if (action === "delete") deleteItem(id);
+  });
+  const onPointerDown = (event) => {
+    if (menu.contains(event.target) || anchor.contains(event.target)) return;
+    closeCardMenu();
+  };
+  document.addEventListener("pointerdown", onPointerDown);
+  closeCardMenuListener = () => document.removeEventListener("pointerdown", onPointerDown);
+}
+
 function toggleRead(id) {
   const item = state.items.find((entry) => entry.id === id);
   if (!item) return;
@@ -187,6 +234,16 @@ function toggleRead(id) {
   persist();
   renderLibrary();
   showToast(item.status === "read" ? "Marked as read." : "Moved back to Inbox.");
+}
+
+function deleteItem(id) {
+  const item = state.items.find((entry) => entry.id === id);
+  if (!item || !window.confirm("Delete this saved signal from your library? This cannot be undone.")) return;
+  state.items = state.items.filter((entry) => entry.id !== id);
+  persist();
+  renderTagOptions();
+  renderLibrary();
+  showToast("Deleted from your library.");
 }
 
 function showToast(message) {
@@ -331,6 +388,30 @@ function exportLibrary() {
   showToast("Library exported as JSON.");
 }
 
+function importQueuedExtensionCaptures(message) {
+  if (!Array.isArray(message.items)) return;
+  let added = 0;
+  let merged = 0;
+  message.items.forEach((rawItem) => {
+    const result = addItem({ ...rawItem, status: rawItem.status || "inbox" });
+    result.added ? added += 1 : merged += 1;
+  });
+  if (added || merged) {
+    persist();
+    renderTagOptions();
+    renderLibrary();
+  }
+  window.postMessage({ type: "signalshelf-extension-ack", token: message.token }, window.location.origin);
+  if (added || merged) {
+    window.setTimeout(() => showToast(added ? "Saved " + added + " X post" + (added === 1 ? "" : "s") + " from your extension." : "Merged queued X posts already in your library."), 180);
+  }
+}
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window || event.origin !== window.location.origin || event.data?.type !== "signalshelf-extension-pending") return;
+  importQueuedExtensionCaptures(event.data);
+});
+
 function consumeExtensionCapture() {
   const params = new URLSearchParams(window.location.search);
   if (params.get("capture") !== "1") return;
@@ -372,6 +453,8 @@ elements.grid.addEventListener("click", (event) => {
   if (toggle) toggleRead(toggle.dataset.id);
   const edit = event.target.closest("[data-action='edit']");
   if (edit) openCapture(edit.dataset.id);
+  const remove = event.target.closest("[data-action=delete]");
+  if (remove) deleteItem(remove.dataset.id);
 });
 elements.queue.addEventListener("click", (event) => {
   const action = event.target.closest("[data-action='mark-queue-read']");
@@ -388,7 +471,7 @@ document.addEventListener("keydown", (event) => {
   const editable = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
   if (event.key === "/" && !editable) { event.preventDefault(); elements.search.focus(); }
   if (event.key.toLowerCase() === "n" && !event.metaKey && !event.ctrlKey && !editable) { event.preventDefault(); openCapture(); }
-  if (event.key === "Escape") closeCapture();
+  if (event.key === "Escape") { closeCapture(); closeCardMenu(); }
 });
 
 consumeExtensionCapture();

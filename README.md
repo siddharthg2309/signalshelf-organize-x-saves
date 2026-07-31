@@ -32,7 +32,7 @@ Visit `http://localhost:4173`.
 2. Enable **Developer mode**.
 3. Choose **Load unpacked** and select the [`extension/`](extension/) folder.
 4. Open the extension popup and set **SignalShelf app URL** to your Vercel URL, for example `https://signalshelf.vercel.app`.
-5. While viewing an X post, use `Command+Shift+S` on macOS or `Alt+Shift+S` elsewhere. SignalShelf opens and saves the post directly into Inbox. When used on Likes or Bookmarks, it preserves that source instead of labelling it merely as a new capture.
+5. While viewing an X post, use `Option+Shift+S` on macOS (Arc-safe) or `Alt+Shift+S` elsewhere. The post saves locally in the extension and you remain on X. The next time you open SignalShelf, queued posts are added to Inbox automatically; Likes and Bookmarks keep their original source.
 
 You can also use **Save current X post** in the extension popup if the browser shortcut is already used by another extension.
 

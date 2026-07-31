@@ -59,9 +59,9 @@ function message(type, extra = {}) {
   const saved = await message("save-current-post");
   assert.equal(saved.ok, true);
   assert.equal(saved.origin, "liked");
-  const captureUrl = new URL(createdTabs[0].url);
-  assert.equal(captureUrl.searchParams.get("origin"), "liked");
-  assert.equal(captureUrl.searchParams.get("post"), "https://x.com/ada/status/1");
+  assert.equal(localStore.pendingCaptures.length, 1, "shortcut queues the post without leaving X");
+  assert.equal(localStore.pendingCaptures[0].origin[0], "liked");
+  assert.equal(createdTabs.length, 0, "shortcut does not open SignalShelf");
 
   const samePostBookmarked = { ...currentPayload, origin: "bookmarked" };
   const anotherPost = { ...currentPayload, title: "Another useful post", source_post_url: "https://x.com/ada/status/2", origin: "liked" };
