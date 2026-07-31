@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SignalShelf Capture",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Save X posts to your private SignalShelf library, without the X API.",
   "permissions": ["activeTab", "storage", "tabs", "downloads", "unlimitedStorage"],
   "host_permissions": ["https://x.com/*", "https://www.x.com/*", "https://twitter.com/*", "https://www.twitter.com/*"],

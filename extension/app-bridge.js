@@ -19,3 +19,9 @@ async function deliverPendingCaptures() {
 }
 
 deliverPendingCaptures().catch((error) => console.warn("SignalShelf sync failed:", error));
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === "local" && changes.pendingCaptures) {
+    deliverPendingCaptures().catch((error) => console.warn("SignalShelf live sync failed:", error));
+  }
+});
