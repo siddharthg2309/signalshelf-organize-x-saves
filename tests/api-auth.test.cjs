@@ -56,6 +56,15 @@ function parsed(response) {
   assert.equal(parsed(response).clientId, process.env.GOOGLE_CLIENT_ID);
   assert.ok(String(response.headers["Set-Cookie"]).includes("signalshelf_oauth_nonce="), "config sets a login nonce cookie");
 
+  const firstNonce = parsed(response).nonce;
+  const firstNonceCookie = String(response.headers["Set-Cookie"]);
+  response = makeResponse();
+  await configHandler(makeRequest({ headers: { origin: "http://localhost:4173", cookie: firstNonceCookie } }), response);
+  assert.equal(response.statusCode, 200, "another tab can request a login nonce");
+  const secondNonce = parsed(response).nonce;
+  const activeNonces = auth.readLoginNonces(auth.getCookie(makeRequest({ headers: { cookie: String(response.headers["Set-Cookie"]) } }), auth.NONCE_COOKIE));
+  assert.deepEqual(activeNonces.map((entry) => entry.nonce), [secondNonce, firstNonce], "active login nonces are retained across tabs");
+
   response = makeResponse();
   await sessionHandler(makeRequest(), response);
   assert.equal(response.statusCode, 401, "missing session is unauthorized");
@@ -80,5 +89,5 @@ function parsed(response) {
   assert.ok(String(response.headers["Set-Cookie"]).includes("Max-Age=0"), "logout clears cookies");
 
   process.env.SESSION_SECRET = crypto.randomBytes(16).toString("hex");
-  console.log("api-auth: 13 assertions passed");
+  console.log("api-auth: 16 assertions passed");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

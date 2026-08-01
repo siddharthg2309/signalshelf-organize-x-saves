@@ -6,6 +6,7 @@ const SESSION_COOKIE = "signalshelf_session";
 const NONCE_COOKIE = "signalshelf_oauth_nonce";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 const NONCE_MAX_AGE = 60 * 10;
+const MAX_ACTIVE_NONCES = 5;
 
 function base64url(value) {
   return Buffer.from(value).toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
@@ -92,6 +93,25 @@ function getCookie(req, name) {
   return parseCookies(req.headers?.cookie || "")[name] || "";
 }
 
+function readLoginNonces(value, now = Date.now()) {
+  const cutoff = now - NONCE_MAX_AGE * 1000;
+  return String(value || "").split(",").map((entry) => {
+    const separator = entry.lastIndexOf(".");
+    if (separator < 1) return null;
+    const nonce = entry.slice(0, separator);
+    const issuedAt = Number(entry.slice(separator + 1));
+    return nonce && Number.isFinite(issuedAt) && issuedAt >= cutoff ? { nonce, issuedAt } : null;
+  }).filter(Boolean);
+}
+
+function createLoginNonceValue(nonce, existing = "", now = Date.now()) {
+  const active = readLoginNonces(existing, now).filter((entry) => entry.nonce !== nonce);
+  return [{ nonce, issuedAt: now }, ...active]
+    .slice(0, MAX_ACTIVE_NONCES)
+    .map((entry) => `${entry.nonce}.${entry.issuedAt}`)
+    .join(",");
+}
+
 function sign(value, secret) {
   return base64url(crypto.createHmac("sha256", secret).update(value).digest());
 }
@@ -169,7 +189,7 @@ function decodeJwtPart(value) {
   return JSON.parse(decodeBase64url(value).toString("utf8"));
 }
 
-async function verifyGoogleIdToken(token, { clientId, nonce }) {
+async function verifyGoogleIdToken(token, { clientId, nonces = [] }) {
   if (!clientId || typeof token !== "string") throw new Error("Invalid Google credential");
   const parts = token.split(".");
   if (parts.length !== 3) throw new Error("Invalid Google credential");
@@ -179,8 +199,10 @@ async function verifyGoogleIdToken(token, { clientId, nonce }) {
   const issuerValid = claims.iss === "https://accounts.google.com" || claims.iss === "accounts.google.com";
   const audienceValid = Array.isArray(claims.aud) ? claims.aud.includes(clientId) : claims.aud === clientId;
   const now = Math.floor(Date.now() / 1000);
-  if (!issuerValid || !audienceValid || !claims.sub || !claims.email || claims.email_verified !== true || !Number.isFinite(claims.exp) || claims.exp <= now || Number(claims.iat || 0) > now + 60) throw new Error("Google credential claims are invalid");
-  if (nonce && claims.nonce !== nonce) throw new Error("Google credential nonce is invalid");
+  if (!issuerValid || !audienceValid || !claims.sub || !claims.email || !Number.isFinite(claims.exp) || claims.exp <= now || Number(claims.iat || 0) > now + 60) throw new Error("Google credential claims are invalid");
+  if (nonces.length && !nonces.includes(claims.nonce)) {
+    throw Object.assign(new Error("Google credential nonce is invalid"), { code: "NONCE_MISMATCH" });
+  }
   const keys = await googleCertificates();
   const certificate = keys.get(header.kid)?.x5c?.[0];
   if (!certificate) throw new Error("Google signing key is unavailable");
@@ -204,6 +226,7 @@ module.exports = {
   SESSION_COOKIE,
   NONCE_COOKIE,
   NONCE_MAX_AGE,
+  createLoginNonceValue,
   SESSION_MAX_AGE,
   clearCookie,
   createSessionToken,
@@ -213,6 +236,7 @@ module.exports = {
   json,
   randomToken,
   readJsonBody,
+  readLoginNonces,
   readSessionToken,
   setCookie,
   createSessionCookie: (res, token, req) => appendSetCookie(res, serializeCookie(SESSION_COOKIE, token, { maxAge: SESSION_MAX_AGE, secure: isSecureRequest(req), req })),

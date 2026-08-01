@@ -7,6 +7,7 @@ const {
   getCookie,
   isSameOrigin,
   json,
+  readLoginNonces,
   readJsonBody,
   verifyGoogleIdToken,
 } = require("../_auth");
@@ -18,15 +19,18 @@ module.exports = async function handler(req, res) {
   try {
     const body = await readJsonBody(req, 64 * 1024);
     const credential = typeof body.credential === "string" ? body.credential : "";
-    const nonce = getCookie(req, NONCE_COOKIE);
-    if (!credential || !nonce) return json(res, 400, { error: "Missing Google credential or login nonce" });
-    const user = await verifyGoogleIdToken(credential, { clientId: process.env.GOOGLE_CLIENT_ID, nonce });
+    const nonces = readLoginNonces(getCookie(req, NONCE_COOKIE)).map((entry) => entry.nonce);
+    if (!credential || !nonces.length) return json(res, 400, { error: "Your sign-in request expired. Please try again." });
+    const user = await verifyGoogleIdToken(credential, { clientId: process.env.GOOGLE_CLIENT_ID, nonces });
     const token = createSessionToken(user, process.env.SESSION_SECRET);
     createSessionCookie(res, token, req);
     clearCookie(res, NONCE_COOKIE, req);
     return json(res, 200, { authenticated: true, user });
   } catch (error) {
     const status = error.statusCode || 401;
-    return json(res, status, { error: status === 401 ? "Google sign-in could not be verified" : "Could not complete sign-in" });
+    const errorMessage = status === 401 && error.code === "NONCE_MISMATCH"
+      ? "This sign-in request was replaced by another SignalShelf tab. Please try again."
+      : status === 401 ? "Google sign-in could not be verified" : "Could not complete sign-in";
+    return json(res, status, { error: errorMessage });
   }
 };
