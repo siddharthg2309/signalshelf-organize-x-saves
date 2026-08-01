@@ -189,6 +189,19 @@ function decodeJwtPart(value) {
   return JSON.parse(decodeBase64url(value).toString("utf8"));
 }
 
+function googlePublicKey(key) {
+  if (key?.kty === "RSA" && key.n && key.e) {
+    return crypto.createPublicKey({
+      key: { kty: "RSA", n: String(key.n), e: String(key.e) },
+      format: "jwk",
+    });
+  }
+  const certificate = key?.x5c?.[0];
+  if (!certificate) throw new Error("Google signing key is unavailable");
+  const pem = `-----BEGIN CERTIFICATE-----\n${certificate.match(/.{1,64}/g).join("\n")}\n-----END CERTIFICATE-----`;
+  return new crypto.X509Certificate(pem).publicKey;
+}
+
 async function verifyGoogleIdToken(token, { clientId, nonces = [] }) {
   if (!clientId || typeof token !== "string") throw new Error("Invalid Google credential");
   const parts = token.split(".");
@@ -204,13 +217,11 @@ async function verifyGoogleIdToken(token, { clientId, nonces = [] }) {
     throw Object.assign(new Error("Google credential nonce is invalid"), { code: "NONCE_MISMATCH" });
   }
   const keys = await googleCertificates();
-  const certificate = keys.get(header.kid)?.x5c?.[0];
-  if (!certificate) throw new Error("Google signing key is unavailable");
-  const pem = `-----BEGIN CERTIFICATE-----\n${certificate.match(/.{1,64}/g).join("\n")}\n-----END CERTIFICATE-----`;
+  const publicKey = googlePublicKey(keys.get(header.kid));
   const verifier = crypto.createVerify("RSA-SHA256");
   verifier.update(`${parts[0]}.${parts[1]}`);
   verifier.end();
-  if (!verifier.verify(new crypto.X509Certificate(pem).publicKey, decodeBase64url(parts[2]))) throw new Error("Google credential signature is invalid");
+  if (!verifier.verify(publicKey, decodeBase64url(parts[2]))) throw new Error("Google credential signature is invalid");
   return { sub: String(claims.sub), email: String(claims.email).toLowerCase(), name: String(claims.name || ""), picture: String(claims.picture || "") };
 }
 
@@ -232,6 +243,7 @@ module.exports = {
   createSessionToken,
   getCookie,
   getSession,
+  googlePublicKey,
   isSameOrigin,
   json,
   randomToken,

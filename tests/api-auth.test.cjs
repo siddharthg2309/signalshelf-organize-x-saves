@@ -41,6 +41,12 @@ function parsed(response) {
   assert.equal(auth.readSessionToken(`${token}x`, process.env.SESSION_SECRET), null, "tampered session is rejected");
   assert.equal(auth.readSessionToken(token, process.env.SESSION_SECRET, Date.now() + auth.SESSION_MAX_AGE * 1000 + 1), null, "expired session is rejected");
 
+  const signingKeys = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const signingPayload = "google-token-payload";
+  const signature = crypto.createSign("RSA-SHA256").update(signingPayload).end().sign(signingKeys.privateKey);
+  const googleJwk = signingKeys.publicKey.export({ format: "jwk" });
+  assert.equal(crypto.createVerify("RSA-SHA256").update(signingPayload).end().verify(auth.googlePublicKey(googleJwk), signature), true, "Google JWK signing keys are accepted");
+
   let response = makeResponse();
   await configHandler(makeRequest(), response);
   assert.equal(response.statusCode, 503, "OAuth config fails closed when client ID is missing");
@@ -89,5 +95,5 @@ function parsed(response) {
   assert.ok(String(response.headers["Set-Cookie"]).includes("Max-Age=0"), "logout clears cookies");
 
   process.env.SESSION_SECRET = crypto.randomBytes(16).toString("hex");
-  console.log("api-auth: 16 assertions passed");
+  console.log("api-auth: 17 assertions passed");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
