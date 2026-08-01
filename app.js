@@ -328,6 +328,7 @@ async function showGoogleSignIn(config) {
       nonce: config.nonce,
       auto_select: false,
       cancel_on_tap_outside: true,
+      use_fedcm_for_button: true,
       callback: async ({ credential }) => {
         if (!credential) return showToast("Google did not return a sign-in credential.");
         elements.authStatus.textContent = "Signing in…";
