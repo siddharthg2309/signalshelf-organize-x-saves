@@ -1,4 +1,5 @@
 const STORAGE_KEY = "signalshelf-library-v2";
+const DELETED_KEY = "signalshelf-deleted-items-v1";
 
 const seedItems = [
   { id: "seed-1", title: "The consistency models that actually change your architecture", author: "Martin Kleppmann", origin: ["bookmarked"], status: "read-next", topics: ["distributed systems", "databases"], note: "A concise way to choose the trade-off before choosing the database.", capturedAt: "2026-07-29", source_post_url: "https://x.com/" },
@@ -19,6 +20,7 @@ const state = {
   layout: "cards",
 };
 let editingId = null;
+const deletedItemKeys = loadDeletedItemKeys();
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -46,6 +48,25 @@ function loadItems() {
 
 function persist() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state.items));
+}
+
+function loadDeletedItemKeys() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DELETED_KEY));
+    return new Set(Array.isArray(saved) ? saved : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function persistDeletedItemKeys() {
+  localStorage.setItem(DELETED_KEY, JSON.stringify([...deletedItemKeys]));
+}
+
+function itemIdentity(item) {
+  const source = String(item.source_post_url || item.post_url || item.url || item.outbound_url || "").trim();
+  if (source) return "url:" + source.split("?")[0];
+  return "text:" + String(item.author || item.username || "").toLowerCase() + "|" + String(item.title || "").toLowerCase();
 }
 
 function normalizeOrigins(value) {
@@ -239,6 +260,8 @@ function toggleRead(id) {
 function deleteItem(id) {
   const item = state.items.find((entry) => entry.id === id);
   if (!item || !window.confirm("Delete this saved signal from your library? This cannot be undone.")) return;
+  deletedItemKeys.add(itemIdentity(item));
+  persistDeletedItemKeys();
   state.items = state.items.filter((entry) => entry.id !== id);
   persist();
   renderTagOptions();
@@ -392,10 +415,12 @@ function importQueuedExtensionCaptures(message) {
   if (!Array.isArray(message.items)) return;
   let added = 0;
   let merged = 0;
-  message.items.forEach((rawItem) => {
-    const result = addItem({ ...rawItem, status: rawItem.status || "inbox" });
-    result.added ? added += 1 : merged += 1;
-  });
+  message.items
+    .filter((rawItem) => !deletedItemKeys.has(itemIdentity(rawItem)))
+    .forEach((rawItem) => {
+      const result = addItem({ ...rawItem, status: rawItem.status || "inbox" });
+      result.added ? added += 1 : merged += 1;
+    });
   if (added || merged) {
     persist();
     renderTagOptions();
