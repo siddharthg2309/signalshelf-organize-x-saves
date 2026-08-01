@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SignalShelf Capture",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Save X posts to your private SignalShelf library, without the X API.",
   "permissions": ["activeTab", "storage", "tabs", "downloads", "unlimitedStorage"],
   "host_permissions": ["https://x.com/*", "https://www.x.com/*", "https://twitter.com/*", "https://www.twitter.com/*"],
@@ -9,7 +9,7 @@
   "action": { "default_title": "SignalShelf", "default_popup": "popup.html" },
   "commands": {
     "save-current-x-post": {
-      "suggested_key": { "default": "Alt+Shift+S", "mac": "Ctrl+Shift+S" },
+      "suggested_key": { "default": "Alt+Shift+S", "mac": "Alt+Shift+S" },
       "description": "Save the current X post to SignalShelf"
     }
   },

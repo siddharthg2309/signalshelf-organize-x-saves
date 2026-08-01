@@ -77,6 +77,23 @@ The CSV importer supports the same field names as columns. Export the SignalShel
 
 Without the X developer API, no website can silently fetch your complete X history in the background. SignalShelf’s supported, private alternative is the signed-in extension plus scrolling: it collects only what X displays in your own tab. Keep the tab open while collecting, then export and import the resulting JSON.
 
+
+## AI cleanup for imported history
+
+For a one-time cleanup of an exported library, use the local script so your OpenAI API key never enters the public Vercel app or browser bundle:
+
+```bash
+export OPENAI_API_KEY="sk-..."
+node scripts/clean-library.mjs ~/Downloads/signalshelf-x-history-2026-08-01.json
+```
+
+The script keeps high-confidence CS, CP, Dev, and AI signals, marks ambiguous items as `needs review`, and writes two files beside the input:
+
+- `*-cleaned.json` — safe replacement import with `replace: true`
+- `*-removed.json` — removed items and the model's reason, for recovery/review
+
+In SignalShelf, choose **Import old Likes / Bookmarks** and select the cleaned JSON. Confirm the replacement. The app keeps a browser backup and exposes **Restore previous library** if you change your mind. The original export is never modified.
+
 ## Verification
 
 The repository includes dependency-free test loops for the extension’s core paths:
@@ -87,3 +104,21 @@ node tests/content-extraction.test.cjs
 ```
 
 They cover direct capture, Likes/Bookmarks source detection, concurrent scroll batches, source merging, export, reset, duplicate rendered posts, and rejection on unsupported X pages.
+
+## Optional Google sign-in and server-side AI
+
+The static library remains local-first. Google sign-in is only used to create a secure app session for server-side features; the extension never receives a Google token and never asks for X credentials.
+
+Add these variables to the Vercel project (Production at minimum) before using the sign-in button:
+
+```text
+GOOGLE_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
+SESSION_SECRET=a-long-random-value
+OPENAI_API_KEY=your-server-only-key
+OPENAI_MODEL=gpt-4o-mini
+AI_ALLOWED_EMAIL=your-verified-google-email
+```
+
+`GOOGLE_CLIENT_ID` is safe to return to the browser. Keep `SESSION_SECRET` and `OPENAI_API_KEY` server-only. `AI_ALLOWED_EMAIL` intentionally gates the shared AI key while the public-user local-model and BYOK paths are developed. The `/api/classify` route accepts at most 25 compact items per request and never forwards source URLs or logs post content. Classification adds topics and `needs review`; it does not delete items automatically.
+
+Google OAuth requires a Web application client with the deployed origin (`https://x-extension.vercel.app`) and the local origin (`http://localhost:4173`) configured in Google Cloud. Environment variables alone do not enable login; the Vercel `/api/auth/*` functions verify Google ID tokens and issue an HttpOnly session cookie.

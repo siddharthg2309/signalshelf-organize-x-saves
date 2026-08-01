@@ -2,7 +2,7 @@ const status = document.querySelector("#status");
 const appUrl = document.querySelector("#app-url");
 const historyCount = document.querySelector("#history-count");
 
-chrome.storage.sync.get("appUrl", ({ appUrl: savedUrl }) => { appUrl.value = savedUrl || "http://localhost:4173"; });
+chrome.storage.sync.get("appUrl", ({ appUrl: savedUrl }) => { appUrl.value = savedUrl || "https://x-extension.vercel.app"; });
 refreshHistoryStatus();
 
 document.querySelector("#save-url").addEventListener("click", async () => {

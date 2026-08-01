@@ -38,6 +38,8 @@
         <div class="sidebar-footer">
           <button id="import-button" class="sidebar-action" type="button"><span aria-hidden="true">↥</span> Import old Likes / Bookmarks</button>
           <button id="export-button" class="sidebar-action" type="button"><span aria-hidden="true">↓</span> Export your library</button>
+          <button id="classify-button" class="sidebar-action" type="button"><span aria-hidden="true">✦</span> Classify with AI</button>
+          <button id="restore-backup-button" class="sidebar-action" type="button" hidden><span aria-hidden="true">↶</span> Restore previous library</button>
           <input id="import-file" type="file" accept=".json,.csv" hidden />
           <p class="privacy-note"><span aria-hidden="true"></span> Stored privately in this browser</p>
         </div>
@@ -47,6 +49,11 @@
         <header class="topbar">
           <div class="breadcrumb"><span>Library</span><i aria-hidden="true">/</i><strong id="view-title">All saved</strong></div>
           <div class="top-actions">
+            <div id="auth-panel" class="auth-panel" aria-live="polite">
+              <span id="auth-status">Checking account…</span>
+              <div id="google-signin" hidden></div>
+              <button id="auth-logout" class="button button-secondary" type="button" hidden>Sign out</button>
+            </div>
             <button id="open-capture" class="button button-secondary" type="button">Save manually</button>
             <button id="open-capture-primary" class="button button-primary" type="button"><span aria-hidden="true">+</span> Save a find</button>
           </div>
@@ -135,6 +142,7 @@
     </template>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="app.js"></script>
   </body>
 </html>
