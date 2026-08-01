@@ -365,6 +365,7 @@ async function initAuth() {
       setAuthUi(session.payload.user);
       return;
     }
+    setAuthUi(null);
     const config = await fetchJson("/api/auth/config");
     if (!config.response.ok || !config.payload.clientId || !config.payload.nonce) {
       elements.authStatus.textContent = "Google sign-in is not configured yet.";
