@@ -54,7 +54,7 @@ function message(type, extra = {}) {
 
 (async () => {
   await installedListener();
-  assert.equal(syncStore.appUrl, "http://localhost:4173");
+  assert.equal(syncStore.appUrl, "https://x-extension.vercel.app");
 
   const saved = await message("save-current-post");
   assert.equal(saved.ok, true);

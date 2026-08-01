@@ -1,4 +1,4 @@
-const DEFAULT_APP_URL = "http://localhost:4173";
+const DEFAULT_APP_URL = "https://x-extension.vercel.app";
 let historyWriteQueue = Promise.resolve();
 
 chrome.runtime.onInstalled.addListener(async () => {

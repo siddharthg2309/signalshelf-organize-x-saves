@@ -1,5 +1,6 @@
 const STORAGE_KEY = "signalshelf-library-v2";
 const DELETED_KEY = "signalshelf-deleted-items-v1";
+const REPLACE_BACKUP_KEY = "signalshelf-replace-backup-v1";
 
 const seedItems = [
   { id: "seed-1", title: "The consistency models that actually change your architecture", author: "Martin Kleppmann", origin: ["bookmarked"], status: "read-next", topics: ["distributed systems", "databases"], note: "A concise way to choose the trade-off before choosing the database.", capturedAt: "2026-07-29", source_post_url: "https://x.com/" },
@@ -21,6 +22,7 @@ const state = {
 };
 let editingId = null;
 const deletedItemKeys = loadDeletedItemKeys();
+const authState = { user: null, config: null, loading: false };
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -35,6 +37,10 @@ const elements = {
   dialog: $("#capture-dialog"),
   form: $("#capture-form"),
   toast: $("#toast"),
+  authStatus: $("#auth-status"),
+  googleSignin: $("#google-signin"),
+  authLogout: $("#auth-logout"),
+  classify: $("#classify-button"),
 };
 
 function loadItems() {
@@ -276,6 +282,170 @@ function showToast(message) {
   showToast.timeout = window.setTimeout(() => elements.toast.classList.remove("is-visible"), 2600);
 }
 
+function setAuthUi(user) {
+  authState.user = user || null;
+  if (!elements.authStatus) return;
+  if (user) {
+    elements.authStatus.textContent = `Signed in as ${user.email}`;
+    elements.googleSignin.hidden = true;
+    elements.googleSignin.replaceChildren();
+    elements.authLogout.hidden = false;
+    return;
+  }
+  elements.authStatus.textContent = "";
+  elements.authLogout.hidden = true;
+  elements.googleSignin.hidden = false;
+}
+
+async function fetchJson(url, options = {}) {
+  const response = await fetch(url, { credentials: "same-origin", ...options });
+  let payload = {};
+  try { payload = await response.json(); } catch { /* non-JSON response */ }
+  return { response, payload };
+}
+
+function waitForGoogleIdentity(timeout = 8000) {
+  if (window.google?.accounts?.id) return Promise.resolve(window.google);
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const check = () => {
+      if (window.google?.accounts?.id) return resolve(window.google);
+      if (Date.now() - started >= timeout) return reject(new Error("Google sign-in script did not load"));
+      window.setTimeout(check, 100);
+    };
+    check();
+  });
+}
+
+async function showGoogleSignIn(config) {
+  if (!elements.googleSignin) return;
+  elements.googleSignin.hidden = false;
+  elements.googleSignin.replaceChildren();
+  try {
+    const google = await waitForGoogleIdentity();
+    google.accounts.id.initialize({
+      client_id: config.clientId,
+      nonce: config.nonce,
+      auto_select: false,
+      cancel_on_tap_outside: true,
+      callback: async ({ credential }) => {
+        if (!credential) return showToast("Google did not return a sign-in credential.");
+        elements.authStatus.textContent = "Signing in…";
+        try {
+          const { response, payload } = await fetchJson("/api/auth/google", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ credential }),
+          });
+          if (!response.ok) throw new Error(payload.error || "Google sign-in failed");
+          setAuthUi(payload.user);
+          showToast("Signed in securely.");
+        } catch (error) {
+          elements.authStatus.textContent = "";
+          showToast(error.message);
+          await initAuth();
+        }
+      },
+    });
+    google.accounts.id.renderButton(elements.googleSignin, { type: "standard", theme: "outline", size: "medium", text: "signin_with", shape: "pill", width: 210 });
+  } catch (error) {
+    elements.googleSignin.hidden = true;
+    elements.authStatus.textContent = "Google sign-in could not load.";
+    showToast(error.message);
+  }
+}
+
+async function initAuth() {
+  if (!elements.authStatus || authState.loading) return;
+  authState.loading = true;
+  try {
+    const session = await fetchJson("/api/auth/session");
+    if (session.response.ok && session.payload.authenticated) {
+      setAuthUi(session.payload.user);
+      return;
+    }
+    const config = await fetchJson("/api/auth/config");
+    if (!config.response.ok || !config.payload.clientId || !config.payload.nonce) {
+      elements.authStatus.textContent = "Google sign-in is not configured yet.";
+      elements.googleSignin.hidden = true;
+      return;
+    }
+    authState.config = config.payload;
+    await showGoogleSignIn(config.payload);
+  } catch {
+    elements.authStatus.textContent = "Sign-in is unavailable right now.";
+    elements.googleSignin.hidden = true;
+  } finally {
+    authState.loading = false;
+  }
+}
+
+async function signOut() {
+  try {
+    const { response, payload } = await fetchJson("/api/auth/logout", { method: "POST" });
+    if (!response.ok) throw new Error(payload.error || "Could not sign out");
+    setAuthUi(null);
+    showToast("Signed out.");
+    const config = await fetchJson("/api/auth/config");
+    if (config.response.ok) {
+      authState.config = config.payload;
+      await showGoogleSignIn(config.payload);
+    }
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function classifyLibrary() {
+  if (!authState.user) {
+    showToast("Sign in with Google before using AI classification.");
+    return;
+  }
+  if (!state.items.length) {
+    showToast("Your library is empty.");
+    return;
+  }
+  if (!window.confirm(`Classify ${state.items.length} saved signals in batches of 25? Nothing will be deleted automatically.`)) return;
+  const originalLabel = elements.classify.textContent;
+  elements.classify.disabled = true;
+  let processed = 0;
+  let reviewed = 0;
+  try {
+    for (let start = 0; start < state.items.length; start += 25) {
+      const batch = state.items.slice(start, start + 25);
+      const { response, payload } = await fetchJson("/api/classify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: batch }),
+      });
+      if (!response.ok) throw new Error(payload.error || "Classification failed");
+      const byId = new Map((payload.results || []).map((result) => [String(result.id), result]));
+      batch.forEach((item) => {
+        const decision = byId.get(String(item.id));
+        if (!decision) return;
+        item.topics = normalizeTopics([...normalizeTopics(item.topics), ...(decision.topics || [])]);
+        item.aiDecision = decision.decision;
+        item.aiReason = decision.reason || "";
+        if (decision.decision !== "keep") {
+          reviewed += 1;
+          item.topics = normalizeTopics([...item.topics, "needs review"]);
+        }
+      });
+      processed += batch.length;
+      elements.classify.textContent = `Classifying ${processed}/${state.items.length}`;
+      persist();
+      renderTagOptions();
+      renderLibrary();
+    }
+    showToast(`Classified ${processed} signals. ${reviewed} need review; nothing was deleted.`);
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    elements.classify.disabled = false;
+    elements.classify.textContent = originalLabel;
+  }
+}
+
 function openCapture(itemId = null) {
   editingId = itemId;
   const item = itemId ? state.items.find((entry) => entry.id === itemId) : null;
@@ -384,6 +554,22 @@ function importItems(file) {
       const parsed = file.name.toLowerCase().endsWith(".csv") ? parseCsv(reader.result) : JSON.parse(reader.result);
       const records = Array.isArray(parsed) ? parsed : parsed.items || [];
       if (!Array.isArray(records)) throw new Error("This file does not contain a list of saved items.");
+      const replaceLibrary = !Array.isArray(parsed) && parsed.replace === true;
+      if (replaceLibrary) {
+        if (!window.confirm(`Replace your current ${state.items.length} signals with ${records.length} cleaned signals? A backup will be kept in this browser.`)) return;
+        localStorage.setItem(REPLACE_BACKUP_KEY, JSON.stringify({ savedAt: new Date().toISOString(), items: state.items, deletedKeys: [...deletedItemKeys] }));
+        const incomingKeys = new Set(records.map(itemIdentity));
+        state.items.filter((item) => !incomingKeys.has(itemIdentity(item))).forEach((item) => deletedItemKeys.add(itemIdentity(item)));
+        state.items = [];
+        records.forEach((record) => addItem(record));
+        persistDeletedItemKeys();
+        persist();
+        renderTagOptions();
+        renderLibrary();
+        renderReplaceBackupAction();
+        showToast(`Replaced your library with ${state.items.length} cleaned signals.`);
+        return;
+      }
       let added = 0; let merged = 0;
       records.forEach((record) => {
         const fallbackOrigin = file.name.toLowerCase().includes("like") ? "liked" : file.name.toLowerCase().includes("bookmark") ? "bookmarked" : "captured";
@@ -409,6 +595,31 @@ function exportLibrary() {
   anchor.click();
   URL.revokeObjectURL(url);
   showToast("Library exported as JSON.");
+}
+
+function restoreReplaceBackup() {
+  let backup;
+  try {
+    backup = JSON.parse(localStorage.getItem(REPLACE_BACKUP_KEY) || "null");
+  } catch {
+    backup = null;
+  }
+  if (!backup?.items || !window.confirm(`Restore the ${backup.items.length} signals from before the last replacement?`)) return;
+  state.items = backup.items;
+  deletedItemKeys.clear();
+  (backup.deletedKeys || []).forEach((key) => deletedItemKeys.add(key));
+  localStorage.removeItem(REPLACE_BACKUP_KEY);
+  persistDeletedItemKeys();
+  persist();
+  renderTagOptions();
+  renderLibrary();
+  renderReplaceBackupAction();
+  showToast("Previous library restored.");
+}
+
+function renderReplaceBackupAction() {
+  const button = $("#restore-backup-button");
+  if (button) button.hidden = !localStorage.getItem(REPLACE_BACKUP_KEY);
 }
 
 function importQueuedExtensionCaptures(message) {
@@ -492,6 +703,9 @@ $("#import-button").addEventListener("click", () => $("#import-file").click());
 $("#rail-import").addEventListener("click", () => $("#import-file").click());
 $("#import-file").addEventListener("change", (event) => { if (event.target.files[0]) importItems(event.target.files[0]); event.target.value = ""; });
 $("#export-button").addEventListener("click", exportLibrary);
+$("#restore-backup-button")?.addEventListener("click", restoreReplaceBackup);
+elements.authLogout?.addEventListener("click", signOut);
+elements.classify?.addEventListener("click", classifyLibrary);
 document.addEventListener("keydown", (event) => {
   const editable = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
   if (event.key === "/" && !editable) { event.preventDefault(); elements.search.focus(); }
@@ -502,3 +716,5 @@ document.addEventListener("keydown", (event) => {
 consumeExtensionCapture();
 renderTagOptions();
 renderLibrary();
+renderReplaceBackupAction();
+initAuth();
