@@ -56,6 +56,12 @@ function authorName(article) {
   return userLink?.innerText?.replace(/\s+/g, " ").trim() || "X post";
 }
 
+function postedAt(article) {
+  const value = article.querySelector("time[datetime]")?.getAttribute("datetime") || "";
+  const timestamp = new Date(value);
+  return Number.isNaN(timestamp.valueOf()) ? "" : timestamp.toISOString().slice(0, 10);
+}
+
 function sourceForPage() {
   if (window.location.pathname.includes("/likes")) return "liked";
   if (window.location.pathname.includes("/bookmarks")) return "bookmarked";
@@ -88,6 +94,7 @@ function toItem(article, origin = sourceForPage()) {
     status: "inbox",
     topics: [],
     note: "",
+    postedAt: postedAt(article),
     capturedAt: new Date().toISOString().slice(0, 10),
   };
 }

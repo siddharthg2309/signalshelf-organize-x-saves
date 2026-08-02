@@ -64,6 +64,7 @@ JSON imports accept either an array or an object containing `items`. Each item c
   "source_post_url": "https://x.com/someone/status/123",
   "outbound_url": "https://example.com/article",
   "origin": ["liked", "bookmarked"],
+  "postedAt": "2025-07-31",
   "topics": ["distributed systems"],
   "status": "inbox",
   "note": "Why this is worth returning to",

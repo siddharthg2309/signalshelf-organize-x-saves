@@ -46,7 +46,7 @@ const elements = {
 function loadItems() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return Array.isArray(saved) ? saved : seedItems;
+    return Array.isArray(saved) ? saved.map(enrichTweetDate) : seedItems;
   } catch {
     return seedItems;
   }
@@ -92,6 +92,36 @@ function formatDate(date) {
   return Number.isNaN(candidate.valueOf()) ? "Saved today" : new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(candidate);
 }
 
+function tweetPostedAtFromUrl(value) {
+  const match = String(value || "").match(/\/status\/(\d+)/);
+  if (!match) return "";
+  try {
+    const milliseconds = (BigInt(match[1]) >> 22n) + 1288834974657n;
+    const timestamp = new Date(Number(milliseconds));
+    const earliestTweet = new Date("2010-11-04T00:00:00Z");
+    return Number.isNaN(timestamp.valueOf()) || timestamp < earliestTweet || timestamp > new Date(Date.now() + 86400000)
+      ? ""
+      : timestamp.toISOString().slice(0, 10);
+  } catch {
+    return "";
+  }
+}
+
+function dateOnly(value) {
+  const timestamp = new Date(String(value || ""));
+  return Number.isNaN(timestamp.valueOf()) ? "" : timestamp.toISOString().slice(0, 10);
+}
+
+function enrichTweetDate(item) {
+  if (!item || item.postedAt) return item;
+  const postedAt = tweetPostedAtFromUrl(item.source_post_url || item.post_url || item.url);
+  return postedAt ? { ...item, postedAt } : item;
+}
+
+function itemDate(item) {
+  return item.postedAt || item.capturedAt || "";
+}
+
 function titleCase(value) {
   return String(value).replace(/-/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
@@ -131,9 +161,9 @@ function visibleItems() {
     })
     .sort((a, b) => {
       if (state.sort === "priority") {
-        return (a.status === "read-next" ? -1 : 0) - (b.status === "read-next" ? -1 : 0) || String(b.capturedAt).localeCompare(String(a.capturedAt));
+        return (a.status === "read-next" ? -1 : 0) - (b.status === "read-next" ? -1 : 0) || String(itemDate(b)).localeCompare(String(itemDate(a)));
       }
-      return state.sort === "oldest" ? String(a.capturedAt).localeCompare(String(b.capturedAt)) : String(b.capturedAt).localeCompare(String(a.capturedAt));
+      return state.sort === "oldest" ? String(itemDate(a)).localeCompare(String(itemDate(b))) : String(itemDate(b)).localeCompare(String(itemDate(a)));
     });
 }
 
@@ -187,7 +217,7 @@ function createCard(item, index) {
   const origins = normalizeOrigins(item.origin);
   const topics = normalizeTopics(item.topics);
   fragment.querySelector(".origin-pills").innerHTML = origins.map((origin) => `<span class="origin-pill ${escapeAttribute(origin)}">${escapeHtml(origin)}</span>`).join("");
-  fragment.querySelector(".card-meta").textContent = `${item.author || "Saved find"} · ${formatDate(item.capturedAt)}`;
+  fragment.querySelector(".card-meta").textContent = `${item.author || "Saved find"} · ${formatDate(itemDate(item))}`;
   fragment.querySelector("h3").textContent = item.title;
   fragment.querySelector(".card-note").textContent = item.note || "No note yet—open it when you have a quiet moment.";
   fragment.querySelector(".tag-list").innerHTML = topics.slice(0, 3).map((topic) => `<span class="tag">${escapeHtml(titleCase(topic))}</span>`).join("");
@@ -479,6 +509,8 @@ function makeId() {
 }
 
 function normalizeItem(rawItem) {
+  const sourcePostUrl = String(rawItem.source_post_url || rawItem.post_url || rawItem.url || "").trim();
+  const postedAt = dateOnly(rawItem.postedAt || rawItem.posted_at || rawItem.tweet_created_at || rawItem.created_at || rawItem.published_at) || tweetPostedAtFromUrl(sourcePostUrl);
   return {
     id: rawItem.id || makeId(),
     title: String(rawItem.title || "Untitled saved find").trim(),
@@ -487,9 +519,10 @@ function normalizeItem(rawItem) {
     status: ["inbox", "read-next", "reference", "read"].includes(rawItem.status) ? rawItem.status : "inbox",
     topics: normalizeTopics(rawItem.topics || rawItem.tags),
     note: String(rawItem.note || "").trim(),
-    source_post_url: String(rawItem.source_post_url || rawItem.post_url || rawItem.url || "").trim(),
+    source_post_url: sourcePostUrl,
     outbound_url: String(rawItem.outbound_url || rawItem.article_url || "").trim(),
-    capturedAt: String(rawItem.capturedAt || rawItem.captured_at || rawItem.created_at || new Date().toISOString().slice(0, 10)).slice(0, 10),
+    postedAt,
+    capturedAt: String(rawItem.capturedAt || rawItem.captured_at || new Date().toISOString().slice(0, 10)).slice(0, 10),
   };
 }
 
@@ -502,6 +535,7 @@ function addItem(rawItem, { mergeDuplicate = true } = {}) {
     existing.topics = [...new Set([...normalizeTopics(existing.topics), ...item.topics])];
     existing.note ||= item.note;
     existing.outbound_url ||= item.outbound_url;
+    existing.postedAt ||= item.postedAt;
     return { added: false, item: existing };
   }
   state.items.unshift(item);

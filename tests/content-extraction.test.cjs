@@ -6,15 +6,20 @@ let listener;
 let path = "/ada/status/1";
 const sent = [];
 
-function makeArticle({ id, text, author = "Ada @ada", external = "https://example.com/article" }) {
+function makeArticle({ id, text, author = "Ada @ada", external = "https://example.com/article", postedAt = "2025-07-31T20:15:00.000Z" }) {
   const statusLink = { href: `https://x.com/ada/status/${id}?s=20`, getAttribute: () => `/ada/status/${id}` };
   const authorLink = { innerText: author, getAttribute: () => "/ada" };
   const externalLink = { href: external, getAttribute: () => external };
+  const timestamp = { getAttribute: () => postedAt };
   const tweetText = { innerText: text, closest: () => article };
   const article = {
     innerText: `${author} ${text}`,
     getBoundingClientRect: () => ({ top: 120 }),
-    querySelector(selector) { return selector === '[data-testid="tweetText"]' ? tweetText : null; },
+    querySelector(selector) {
+      if (selector === '[data-testid="tweetText"]') return tweetText;
+      if (selector === "time[datetime]") return timestamp;
+      return null;
+    },
     querySelectorAll(selector) {
       if (selector === 'a[href*="/status/"]') return [statusLink];
       if (selector === "a[href]") return [statusLink, authorLink, externalLink];
@@ -52,6 +57,7 @@ const direct = request("extract-current-post");
 assert.equal(direct.origin, "captured");
 assert.equal(direct.source_post_url, "https://x.com/ada/status/1");
 assert.equal(direct.outbound_url, "https://example.com/article");
+assert.equal(direct.postedAt, "2025-07-31", "the X timestamp is saved with the post");
 
 path = "/ada/likes";
 assert.equal(request("extract-current-post").origin, "liked");
@@ -70,5 +76,5 @@ assert.equal(request("start-history-collection").ok, false, "history collection 
 path = "/i/bookmarks";
 setTimeout(() => {
   assert.ok(sent.some((message) => message.type === "append-history-items"), "collector retains visible posts after its debounce window");
-  console.log("content-extraction: 10 assertions passed");
+  console.log("content-extraction: 11 assertions passed");
 }, 550);
