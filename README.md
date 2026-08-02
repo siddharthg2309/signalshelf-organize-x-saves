@@ -1,6 +1,8 @@
 # SignalShelf
 
-SignalShelf is a lightweight, private reading library for your X Likes, Bookmarks, and new finds. It uses no X developer API, no X credentials, and no database.
+**A private, local-first reading library for X Likes, Bookmarks, and good finds worth returning to.**
+
+SignalShelf uses no X developer API, no X credentials, and no application database. The web app is live at [x-extension.vercel.app](https://x-extension.vercel.app); the companion extension can be installed free from this repository in Chrome Developer Mode.
 
 It works through a browser extension running in **your already signed-in X session**. The extension only reads posts X has rendered in that tab; it does not connect an account to a server, request your password, or bypass X’s normal access controls.
 
@@ -8,6 +10,25 @@ The project has two small pieces:
 
 - The root folder is a static Vercel app. It stores your library in browser localStorage and supports JSON/CSV import and JSON export.
 - [`extension/`](extension/) is a Chrome Manifest V3 extension. It captures new posts via a keyboard shortcut and exports currently loaded Likes/Bookmarks to JSON.
+
+## Get started
+
+### Use the hosted app
+
+Open [x-extension.vercel.app](https://x-extension.vercel.app). Your library begins empty and stays in that browser profile.
+
+### Install the extension for free
+
+SignalShelf is not currently distributed through the Chrome Web Store. To use the extension, install it manually:
+
+1. Download this repository with GitHub’s **Code → Download ZIP** option, then unzip it. You can also clone it with `git clone https://github.com/siddharthg2309/x-extension.git`.
+2. In Chrome, open `chrome://extensions`.
+3. Enable **Developer mode**.
+4. Select **Load unpacked** and choose the unzipped [`extension/`](extension/) folder.
+5. Open the SignalShelf extension popup and set **SignalShelf app URL** to `https://x-extension.vercel.app`.
+6. On an X post, press `Alt+Shift+S` (macOS: `Option+Shift+S`) or use **Save current X post** in the popup.
+
+Chrome displays a Developer Mode warning for manually installed extensions. To update later, download the latest repository version and select **Reload** for SignalShelf in `chrome://extensions`.
 
 ## Use the app
 
@@ -25,16 +46,6 @@ Visit `http://localhost:4173`.
 2. In Vercel, import the repository.
 3. Choose the **Other** framework preset and leave the build command empty.
 4. Deploy. No environment variables, database, or server-side runtime are required.
-
-## Install the X extension
-
-1. In Chrome, open `chrome://extensions`.
-2. Enable **Developer mode**.
-3. Choose **Load unpacked** and select the [`extension/`](extension/) folder.
-4. Open the extension popup and set **SignalShelf app URL** to your Vercel URL, for example `https://signalshelf.vercel.app`.
-5. While viewing an X post, use `Option+Shift+S` on macOS (Arc-safe) or `Alt+Shift+S` elsewhere. The post saves locally in the extension and you remain on X. The next time you open SignalShelf, queued posts are added to Inbox automatically; Likes and Bookmarks keep their original source.
-
-You can also use **Save current X post** in the extension popup if the browser shortcut is already used by another extension.
 
 ## Bring in historical Likes and Bookmarks
 
@@ -78,6 +89,19 @@ The CSV importer supports the same field names as columns. Export the SignalShel
 
 Without the X developer API, no website can silently fetch your complete X history in the background. SignalShelf’s supported, private alternative is the signed-in extension plus scrolling: it collects only what X displays in your own tab. Keep the tab open while collecting, then export and import the resulting JSON.
 
+## Privacy and architecture
+
+SignalShelf is designed so that one person’s library does not become a service-side user record:
+
+| Component | Where data lives | What leaves the browser |
+| --- | --- | --- |
+| Web library | `localStorage` for the SignalShelf site origin | Nothing unless the user explicitly imports/exports or opens a link |
+| Chrome extension | `chrome.storage.local` in that Chrome profile | Nothing; it passes captures to the local web app in the same browser |
+| Local AI classifier | Browser cache and local JavaScript/WebAssembly | Public model files are downloaded from Hugging Face on first use; saved post text stays local |
+| Usage measurement | Vercel’s aggregated analytics service | Anonymous page-view metadata only—never library items or classifier input |
+
+There are no SignalShelf accounts, remote user profiles, application database, X credentials, or server-side AI endpoint. See [SECURITY.md](SECURITY.md) for the security boundary and tradeoffs.
+
 
 ## Verification
 
@@ -108,3 +132,19 @@ No sign-in, database, or server-side AI route is included. Each visitor’s libr
 ## Anonymous usage measurement
 
 The deployed Vercel app is prepared for Vercel Web Analytics. Once it is enabled in the project dashboard, it provides aggregate page views and cookie-free unique-visitor estimates so the maintainer can understand usage without creating SignalShelf accounts or sending saved posts off-device. Vercel receives anonymous page-view telemetry; library content and classification inputs remain in the browser.
+
+## Contributing
+
+Issues and pull requests are welcome. Please keep SignalShelf local-first: do not add tracking, user accounts, remote storage, or server-side AI without clearly documenting the privacy impact first.
+
+Before opening a pull request, run:
+
+```bash
+node tests/extension-background.test.cjs
+node tests/content-extraction.test.cjs
+node tests/client-security.test.cjs
+```
+
+## License
+
+The repository is intended for public collaboration, but a reuse license has not yet been selected. Making a GitHub repository public does not by itself grant permission to copy, modify, or redistribute it. Choose and add a license (MIT is a common permissive option) before inviting code reuse or external contributions.
