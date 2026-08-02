@@ -22,7 +22,6 @@ const state = {
 };
 let editingId = null;
 const deletedItemKeys = loadDeletedItemKeys();
-const authState = { user: null, config: null, loading: false };
 let localClassifierPromise;
 const CLASSIFICATION_MODES = {
   topics: { label: "topics", labels: ["artificial intelligence", "engineering", "data", "design", "product", "career", "research", "security", "startups", "tools"], multiLabel: true, prefix: "" },
@@ -44,9 +43,6 @@ const elements = {
   dialog: $("#capture-dialog"),
   form: $("#capture-form"),
   toast: $("#toast"),
-  authStatus: $("#auth-status"),
-  googleSignin: $("#google-signin"),
-  authLogout: $("#auth-logout"),
   classify: $("#classify-button"),
   classifyDialog: $("#classify-dialog"),
   classifyForm: $("#classify-form"),
@@ -324,122 +320,6 @@ function showToast(message) {
   showToast.timeout = window.setTimeout(() => elements.toast.classList.remove("is-visible"), 2600);
 }
 
-function setAuthUi(user) {
-  authState.user = user || null;
-  if (!elements.authStatus) return;
-  if (user) {
-    elements.authStatus.textContent = `Signed in as ${user.email}`;
-    elements.googleSignin.hidden = true;
-    elements.googleSignin.replaceChildren();
-    elements.authLogout.hidden = false;
-    return;
-  }
-  elements.authStatus.textContent = "";
-  elements.authLogout.hidden = true;
-  elements.googleSignin.hidden = false;
-}
-
-async function fetchJson(url, options = {}) {
-  const response = await fetch(url, { credentials: "same-origin", ...options });
-  let payload = {};
-  try { payload = await response.json(); } catch { /* non-JSON response */ }
-  return { response, payload };
-}
-
-function waitForGoogleIdentity(timeout = 8000) {
-  if (window.google?.accounts?.id) return Promise.resolve(window.google);
-  return new Promise((resolve, reject) => {
-    const started = Date.now();
-    const check = () => {
-      if (window.google?.accounts?.id) return resolve(window.google);
-      if (Date.now() - started >= timeout) return reject(new Error("Google sign-in script did not load"));
-      window.setTimeout(check, 100);
-    };
-    check();
-  });
-}
-
-async function showGoogleSignIn(config) {
-  if (!elements.googleSignin) return;
-  elements.googleSignin.hidden = false;
-  elements.googleSignin.replaceChildren();
-  try {
-    const google = await waitForGoogleIdentity();
-    google.accounts.id.initialize({
-      client_id: config.clientId,
-      nonce: config.nonce,
-      auto_select: false,
-      cancel_on_tap_outside: true,
-      use_fedcm_for_button: true,
-      callback: async ({ credential }) => {
-        if (!credential) return showToast("Google did not return a sign-in credential.");
-        elements.authStatus.textContent = "Signing in…";
-        try {
-          const { response, payload } = await fetchJson("/api/auth/google", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ credential }),
-          });
-          if (!response.ok) throw new Error(payload.error || "Google sign-in failed");
-          setAuthUi(payload.user);
-          showToast("Signed in securely.");
-        } catch (error) {
-          elements.authStatus.textContent = "";
-          showToast(error.message);
-          await initAuth();
-        }
-      },
-    });
-    google.accounts.id.renderButton(elements.googleSignin, { type: "standard", theme: "outline", size: "medium", text: "signin_with", shape: "pill", width: 210 });
-  } catch (error) {
-    elements.googleSignin.hidden = true;
-    elements.authStatus.textContent = "Google sign-in could not load.";
-    showToast(error.message);
-  }
-}
-
-async function initAuth() {
-  if (!elements.authStatus || authState.loading) return;
-  authState.loading = true;
-  try {
-    const session = await fetchJson("/api/auth/session");
-    if (session.response.ok && session.payload.authenticated) {
-      setAuthUi(session.payload.user);
-      return;
-    }
-    setAuthUi(null);
-    const config = await fetchJson("/api/auth/config");
-    if (!config.response.ok || !config.payload.clientId || !config.payload.nonce) {
-      elements.authStatus.textContent = "Google sign-in is not configured yet.";
-      elements.googleSignin.hidden = true;
-      return;
-    }
-    authState.config = config.payload;
-    await showGoogleSignIn(config.payload);
-  } catch {
-    elements.authStatus.textContent = "Sign-in is unavailable right now.";
-    elements.googleSignin.hidden = true;
-  } finally {
-    authState.loading = false;
-  }
-}
-
-async function signOut() {
-  try {
-    const { response, payload } = await fetchJson("/api/auth/logout", { method: "POST" });
-    if (!response.ok) throw new Error(payload.error || "Could not sign out");
-    setAuthUi(null);
-    showToast("Signed out.");
-    const config = await fetchJson("/api/auth/config");
-    if (config.response.ok) {
-      authState.config = config.payload;
-      await showGoogleSignIn(config.payload);
-    }
-  } catch (error) {
-    showToast(error.message);
-  }
-}
-
 function openClassificationDialog() {
   if (!state.items.length) return showToast("Your library is empty.");
   elements.classifyCount.textContent = `${state.items.length} saved signal${state.items.length === 1 ? "" : "s"} will be classified locally.`;
@@ -475,7 +355,7 @@ function applyLocalClassification(item, result, config) {
 
 async function getLocalClassifier() {
   if (!localClassifierPromise) {
-    localClassifierPromise = import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1")
+    localClassifierPromise = import("/vendor/transformers.js")
       .then(({ pipeline }) => pipeline("zero-shot-classification", "Xenova/mobilebert-uncased-mnli", {
         progress_callback: (progress) => {
           if (progress?.status === "progress" && Number.isFinite(progress.progress)) {
@@ -780,7 +660,6 @@ $("#rail-import").addEventListener("click", () => $("#import-file").click());
 $("#import-file").addEventListener("change", (event) => { if (event.target.files[0]) importItems(event.target.files[0]); event.target.value = ""; });
 $("#export-button").addEventListener("click", exportLibrary);
 $("#restore-backup-button")?.addEventListener("click", restoreReplaceBackup);
-elements.authLogout?.addEventListener("click", signOut);
 elements.classify?.addEventListener("click", openClassificationDialog);
 $$('[data-close-classify]').forEach((button) => button.addEventListener("click", () => elements.classifyDialog.close()));
 elements.classifyForm?.addEventListener("submit", (event) => {
@@ -807,4 +686,3 @@ consumeExtensionCapture();
 renderTagOptions();
 renderLibrary();
 renderReplaceBackupAction();
-initAuth();

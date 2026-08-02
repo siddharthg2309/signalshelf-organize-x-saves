@@ -6,9 +6,6 @@
     <meta name="theme-color" content="#ffffff" />
     <meta name="description" content="A private, local-first reading library for X Likes and Bookmarks." />
     <title>SignalShelf — your X reading library</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -49,11 +46,6 @@
         <header class="topbar">
           <div class="breadcrumb"><span>Library</span><i aria-hidden="true">/</i><strong id="view-title">All saved</strong></div>
           <div class="top-actions">
-            <div id="auth-panel" class="auth-panel" aria-live="polite">
-              <span id="auth-status">Checking account…</span>
-              <div id="google-signin" hidden></div>
-              <button id="auth-logout" class="button button-secondary" type="button" hidden>Sign out</button>
-            </div>
             <button id="open-capture" class="button button-secondary" type="button">Save manually</button>
             <button id="open-capture-primary" class="button button-primary" type="button"><span aria-hidden="true">+</span> Save a find</button>
           </div>
@@ -159,7 +151,6 @@
     </template>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="app.js"></script>
   </body>
 </html>

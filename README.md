@@ -24,7 +24,7 @@ Visit `http://localhost:4173`.
 1. Push this folder to GitHub.
 2. In Vercel, import the repository.
 3. Choose the **Other** framework preset and leave the build command empty.
-4. Deploy. The included [`vercel.json`](vercel.json) provides the static-app rewrite.
+4. Deploy. No environment variables, database, or server-side runtime are required.
 
 ## Install the X extension
 
@@ -79,22 +79,6 @@ The CSV importer supports the same field names as columns. Export the SignalShel
 Without the X developer API, no website can silently fetch your complete X history in the background. SignalShelf’s supported, private alternative is the signed-in extension plus scrolling: it collects only what X displays in your own tab. Keep the tab open while collecting, then export and import the resulting JSON.
 
 
-## AI cleanup for imported history
-
-For a one-time cleanup of an exported library, use the local script so your OpenAI API key never enters the public Vercel app or browser bundle:
-
-```bash
-export OPENAI_API_KEY="sk-..."
-node scripts/clean-library.mjs ~/Downloads/signalshelf-x-history-2026-08-01.json
-```
-
-The script keeps high-confidence CS, CP, Dev, and AI signals, marks ambiguous items as `needs review`, and writes two files beside the input:
-
-- `*-cleaned.json` — safe replacement import with `replace: true`
-- `*-removed.json` — removed items and the model's reason, for recovery/review
-
-In SignalShelf, choose **Import old Likes / Bookmarks** and select the cleaned JSON. Confirm the replacement. The app keeps a browser backup and exposes **Restore previous library** if you change your mind. The original export is never modified.
-
 ## Verification
 
 The repository includes dependency-free test loops for the extension’s core paths:
@@ -102,13 +86,14 @@ The repository includes dependency-free test loops for the extension’s core pa
 ```bash
 node tests/extension-background.test.cjs
 node tests/content-extraction.test.cjs
+node tests/client-security.test.cjs
 ```
 
 They cover direct capture, Likes/Bookmarks source detection, concurrent scroll batches, source merging, export, reset, duplicate rendered posts, and rejection on unsupported X pages.
 
 ## Local, public AI classification
 
-Anyone can use **Classify with AI** without an account or an API key. SignalShelf downloads the open-source `Xenova/mobilebert-uncased-mnli` model to the visitor's browser, then runs classification locally. The first run takes longer while the model downloads; later runs reuse the browser cache. Saved posts are not sent to SignalShelf or an AI API.
+Anyone can use **Classify with AI** without an account or an API key. SignalShelf serves its classifier runtime and WebAssembly files from this app, then downloads the open-source `Xenova/mobilebert-uncased-mnli` model files to the visitor's browser. Classification runs locally. The first run takes longer while the model downloads; later runs reuse the browser cache. Saved posts are not sent to SignalShelf or an AI API.
 
 People choose the kind of classification they want before running it:
 
@@ -118,15 +103,4 @@ People choose the kind of classification they want before running it:
 - Reading shelf
 - Custom, comma-separated labels
 
-Google sign-in remains optional for any future server-side features; the extension never receives a Google token and never asks for X credentials.
-
-Add these variables to Vercel only if you want to keep the optional Google sign-in button:
-
-```text
-GOOGLE_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
-SESSION_SECRET=a-long-random-value
-```
-
-`GOOGLE_CLIENT_ID` is safe to return to the browser. Keep `SESSION_SECRET` server-only. Public local classification does not need any Vercel environment variable.
-
-Google OAuth requires a Web application client with the deployed origin (`https://x-extension.vercel.app`) and the local origin (`http://localhost:4173`) configured in Google Cloud. Environment variables alone do not enable login; the Vercel `/api/auth/*` functions verify Google ID tokens and issue an HttpOnly session cookie.
+No sign-in, database, analytics, or server-side AI route is included. Each visitor’s library belongs only to their own browser profile.
