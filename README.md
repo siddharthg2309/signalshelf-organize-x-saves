@@ -103,4 +103,8 @@ People choose the kind of classification they want before running it:
 - Reading shelf
 - Custom, comma-separated labels
 
-No sign-in, database, analytics, or server-side AI route is included. Each visitor’s library belongs only to their own browser profile.
+No sign-in, database, or server-side AI route is included. Each visitor’s library belongs only to their own browser profile.
+
+## Anonymous usage measurement
+
+The deployed Vercel app is prepared for Vercel Web Analytics. Once it is enabled in the project dashboard, it provides aggregate page views and cookie-free unique-visitor estimates so the maintainer can understand usage without creating SignalShelf accounts or sending saved posts off-device. Vercel receives anonymous page-view telemetry; library content and classification inputs remain in the browser.
