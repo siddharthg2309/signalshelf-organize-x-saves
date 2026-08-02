@@ -23,6 +23,13 @@ const state = {
 let editingId = null;
 const deletedItemKeys = loadDeletedItemKeys();
 const authState = { user: null, config: null, loading: false };
+let localClassifierPromise;
+const CLASSIFICATION_MODES = {
+  topics: { label: "topics", labels: ["artificial intelligence", "engineering", "data", "design", "product", "career", "research", "security", "startups", "tools"], multiLabel: true, prefix: "" },
+  format: { label: "content format", labels: ["article", "thread", "tutorial", "question", "announcement", "opinion", "resource"], multiLabel: false, prefix: "format: " },
+  intent: { label: "reading intent", labels: ["learn", "reference", "news", "discussion", "inspiration", "career growth"], multiLabel: false, prefix: "intent: " },
+  reading: { label: "reading shelf", labels: ["inbox", "read next", "reference"], multiLabel: false, shelf: true },
+};
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -41,6 +48,11 @@ const elements = {
   googleSignin: $("#google-signin"),
   authLogout: $("#auth-logout"),
   classify: $("#classify-button"),
+  classifyDialog: $("#classify-dialog"),
+  classifyForm: $("#classify-form"),
+  classifyCount: $("#classify-count"),
+  customLabels: $("#custom-classification-labels"),
+  customLabelsField: $("#custom-labels-field"),
 };
 
 function loadItems() {
@@ -428,50 +440,78 @@ async function signOut() {
   }
 }
 
-async function classifyLibrary() {
-  if (!authState.user) {
-    showToast("Sign in with Google before using AI classification.");
-    return;
+function openClassificationDialog() {
+  if (!state.items.length) return showToast("Your library is empty.");
+  elements.classifyCount.textContent = `${state.items.length} saved signal${state.items.length === 1 ? "" : "s"} will be classified locally.`;
+  if (!elements.classifyDialog.open) elements.classifyDialog.showModal();
+}
+
+function selectedClassificationConfig() {
+  const mode = document.querySelector('input[name="classification-mode"]:checked')?.value || "topics";
+  if (mode !== "custom") return CLASSIFICATION_MODES[mode];
+  const labels = elements.customLabels.value.split(",").map((label) => label.trim()).filter(Boolean);
+  if (labels.length < 2) throw new Error("Add at least two comma-separated labels.");
+  if (labels.length > 20) throw new Error("Use 20 labels or fewer for a useful local classification.");
+  return { label: "custom labels", labels, multiLabel: true, prefix: "" };
+}
+
+function classificationText(item) {
+  return [item.title, item.note, item.author].filter(Boolean).join(". ").slice(0, 1200);
+}
+
+function applyLocalClassification(item, result, config) {
+  if (!result || !Array.isArray(result.labels) || !Array.isArray(result.scores)) return;
+  const accepted = result.labels.filter((label, index) => config.multiLabel ? result.scores[index] >= 0.55 : index === 0);
+  if (!accepted.length) return;
+  if (config.shelf) {
+    const status = accepted[0].replace(" ", "-");
+    item.status = status === "read-next" ? "read-next" : status;
+  } else {
+    const labels = accepted.map((label) => `${config.prefix || ""}${label}`);
+    item.topics = normalizeTopics([...normalizeTopics(item.topics), ...labels]);
   }
-  if (!state.items.length) {
-    showToast("Your library is empty.");
-    return;
+  item.localClassification = { type: config.label, labels: accepted, updatedAt: new Date().toISOString() };
+}
+
+async function getLocalClassifier() {
+  if (!localClassifierPromise) {
+    localClassifierPromise = import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1")
+      .then(({ pipeline }) => pipeline("zero-shot-classification", "Xenova/mobilebert-uncased-mnli", {
+        progress_callback: (progress) => {
+          if (progress?.status === "progress" && Number.isFinite(progress.progress)) {
+            elements.classify.textContent = `Downloading model ${Math.round(progress.progress)}%`;
+          }
+        },
+      }))
+      .catch((error) => {
+        localClassifierPromise = null;
+        throw error;
+      });
   }
-  if (!window.confirm(`Classify ${state.items.length} saved signals in batches of 25? Nothing will be deleted automatically.`)) return;
+  return localClassifierPromise;
+}
+
+async function classifyLibrary(config) {
   const originalLabel = elements.classify.textContent;
   elements.classify.disabled = true;
   let processed = 0;
-  let reviewed = 0;
   try {
-    for (let start = 0; start < state.items.length; start += 25) {
-      const batch = state.items.slice(start, start + 25);
-      const { response, payload } = await fetchJson("/api/classify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: batch }),
-      });
-      if (!response.ok) throw new Error(payload.error || "Classification failed");
-      const byId = new Map((payload.results || []).map((result) => [String(result.id), result]));
-      batch.forEach((item) => {
-        const decision = byId.get(String(item.id));
-        if (!decision) return;
-        item.topics = normalizeTopics([...normalizeTopics(item.topics), ...(decision.topics || [])]);
-        item.aiDecision = decision.decision;
-        item.aiReason = decision.reason || "";
-        if (decision.decision !== "keep") {
-          reviewed += 1;
-          item.topics = normalizeTopics([...item.topics, "needs review"]);
-        }
-      });
+    elements.classify.textContent = "Loading local model…";
+    const classifier = await getLocalClassifier();
+    for (let start = 0; start < state.items.length; start += 8) {
+      const batch = state.items.slice(start, start + 8);
+      const output = await classifier(batch.map(classificationText), config.labels, { multi_label: config.multiLabel });
+      const results = Array.isArray(output) ? output : [output];
+      batch.forEach((item, index) => applyLocalClassification(item, results[index], config));
       processed += batch.length;
       elements.classify.textContent = `Classifying ${processed}/${state.items.length}`;
-      persist();
-      renderTagOptions();
-      renderLibrary();
     }
-    showToast(`Classified ${processed} signals. ${reviewed} need review; nothing was deleted.`);
+    persist();
+    renderTagOptions();
+    renderLibrary();
+    showToast(`Classified ${processed} signals by ${config.label}, locally in this browser.`);
   } catch (error) {
-    showToast(error.message);
+    showToast(`Could not run the local model: ${error.message}`);
   } finally {
     elements.classify.disabled = false;
     elements.classify.textContent = originalLabel;
@@ -741,7 +781,21 @@ $("#import-file").addEventListener("change", (event) => { if (event.target.files
 $("#export-button").addEventListener("click", exportLibrary);
 $("#restore-backup-button")?.addEventListener("click", restoreReplaceBackup);
 elements.authLogout?.addEventListener("click", signOut);
-elements.classify?.addEventListener("click", classifyLibrary);
+elements.classify?.addEventListener("click", openClassificationDialog);
+$$('[data-close-classify]').forEach((button) => button.addEventListener("click", () => elements.classifyDialog.close()));
+elements.classifyForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  try {
+    const config = selectedClassificationConfig();
+    elements.classifyDialog.close();
+    classifyLibrary(config);
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+$$('input[name="classification-mode"]').forEach((input) => input.addEventListener("change", () => {
+  elements.customLabelsField.hidden = document.querySelector('input[name="classification-mode"]:checked')?.value !== "custom";
+}));
 document.addEventListener("keydown", (event) => {
   const editable = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
   if (event.key === "/" && !editable) { event.preventDefault(); elements.search.focus(); }

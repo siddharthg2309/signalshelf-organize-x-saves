@@ -133,6 +133,23 @@
       </form>
     </dialog>
 
+    <dialog id="classify-dialog" class="capture-dialog classify-dialog" aria-labelledby="classify-title">
+      <form id="classify-form" method="dialog">
+        <div class="dialog-header"><div><p class="eyebrow">LOCAL, PRIVATE AI</p><h2 id="classify-title">Choose what to classify.</h2></div><button class="icon-button" type="button" data-close-classify aria-label="Close classification options">×</button></div>
+        <p class="classify-intro">SignalShelf runs an open-source model in this browser. The first run downloads it; your saved posts are never sent to our server.</p>
+        <fieldset class="classification-options">
+          <legend>Classification type</legend>
+          <label><input type="radio" name="classification-mode" value="topics" checked /><span><strong>Topics</strong><small>Add subjects such as AI, engineering, career, and research.</small></span></label>
+          <label><input type="radio" name="classification-mode" value="format" /><span><strong>Content format</strong><small>Mark posts as a thread, tutorial, article, question, or announcement.</small></span></label>
+          <label><input type="radio" name="classification-mode" value="intent" /><span><strong>Reading intent</strong><small>Group posts for learning, reference, news, discussion, or inspiration.</small></span></label>
+          <label><input type="radio" name="classification-mode" value="reading" /><span><strong>Reading shelf</strong><small>Place each post in Inbox, Read next, or Reference.</small></span></label>
+          <label><input type="radio" name="classification-mode" value="custom" /><span><strong>My own labels</strong><small>Classify against the exact labels you provide.</small></span></label>
+        </fieldset>
+        <label id="custom-labels-field" class="form-field field-wide" hidden>Labels <small>Comma separated, for example: frontend, machine learning, startup idea</small><input id="custom-classification-labels" maxlength="500" placeholder="frontend, machine learning, startup idea" /></label>
+        <div class="dialog-footer"><p id="classify-count">Your whole library will be classified.</p><div class="dialog-actions"><button class="button button-secondary" type="button" data-close-classify>Cancel</button><button id="start-classification" class="button button-primary" type="submit">Classify locally <span aria-hidden="true">→</span></button></div></div>
+      </form>
+    </dialog>
+
     <template id="item-template">
       <article class="signal-card">
         <div class="card-header"><div class="origin-pills"></div><button class="more-button" type="button" aria-label="Move item to its next reading state" title="Move to next reading state">•••</button></div>

@@ -106,20 +106,27 @@ node tests/content-extraction.test.cjs
 
 They cover direct capture, Likes/Bookmarks source detection, concurrent scroll batches, source merging, export, reset, duplicate rendered posts, and rejection on unsupported X pages.
 
-## Optional Google sign-in and server-side AI
+## Local, public AI classification
 
-The static library remains local-first. Google sign-in is only used to create a secure app session for server-side features; the extension never receives a Google token and never asks for X credentials.
+Anyone can use **Classify with AI** without an account or an API key. SignalShelf downloads the open-source `Xenova/mobilebert-uncased-mnli` model to the visitor's browser, then runs classification locally. The first run takes longer while the model downloads; later runs reuse the browser cache. Saved posts are not sent to SignalShelf or an AI API.
 
-Add these variables to the Vercel project (Production at minimum) before using the sign-in button:
+People choose the kind of classification they want before running it:
+
+- Topics
+- Content format
+- Reading intent
+- Reading shelf
+- Custom, comma-separated labels
+
+Google sign-in remains optional for any future server-side features; the extension never receives a Google token and never asks for X credentials.
+
+Add these variables to Vercel only if you want to keep the optional Google sign-in button:
 
 ```text
 GOOGLE_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 SESSION_SECRET=a-long-random-value
-OPENAI_API_KEY=your-server-only-key
-OPENAI_MODEL=gpt-4o-mini
-AI_ALLOWED_EMAIL=your-verified-google-email
 ```
 
-`GOOGLE_CLIENT_ID` is safe to return to the browser. Keep `SESSION_SECRET` and `OPENAI_API_KEY` server-only. `AI_ALLOWED_EMAIL` intentionally gates the shared AI key while the public-user local-model and BYOK paths are developed. The `/api/classify` route accepts at most 25 compact items per request and never forwards source URLs or logs post content. Classification adds topics and `needs review`; it does not delete items automatically.
+`GOOGLE_CLIENT_ID` is safe to return to the browser. Keep `SESSION_SECRET` server-only. Public local classification does not need any Vercel environment variable.
 
 Google OAuth requires a Web application client with the deployed origin (`https://x-extension.vercel.app`) and the local origin (`http://localhost:4173`) configured in Google Cloud. Environment variables alone do not enable login; the Vercel `/api/auth/*` functions verify Google ID tokens and issue an HttpOnly session cookie.
