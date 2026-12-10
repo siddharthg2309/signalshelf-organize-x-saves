@@ -77,3 +77,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .icon-button { width: 44px; height: 44px; }
 
 .action-button { min-width: 44px; display: inline-grid; place-items: center; }
+
+.key-options { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: -11px; margin-bottom: 14px; color: var(--slate); font-size: 12px; }
+.key-options label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.key-options input { width: 16px; height: 16px; margin: 0; accent-color: #679b19; }
+.classify-privacy { margin-top: 0; margin-bottom: 16px; font-size: 12px; }
+.dialog-actions { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 610px) { .classify-dialog .button-secondary { display: inline-flex; } }

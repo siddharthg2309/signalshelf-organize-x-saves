@@ -97,7 +97,7 @@ SignalShelf is designed so that one person’s library does not become a service
 | --- | --- | --- |
 | Web library | `localStorage` for the SignalShelf site origin | Nothing unless the user explicitly imports/exports or opens a link |
 | Chrome extension | `chrome.storage.local` in that Chrome profile | Nothing; it passes captures to the local web app in the same browser |
-| Local AI classifier | Browser cache and local JavaScript/WebAssembly | Public model files are downloaded from Hugging Face on first use; saved post text stays local |
+| AI classification | SignalShelf’s browser app calls Sarvam Prism directly with your API key | Post text, author, and note are sent to Sarvam for classification; SignalShelf has no AI server |
 | Usage measurement | Vercel’s aggregated analytics service | Anonymous page-view metadata only—never library items or classifier input |
 
 There are no SignalShelf accounts, remote user profiles, application database, X credentials, or server-side AI endpoint. See [SECURITY.md](SECURITY.md) for the security boundary and tradeoffs.
@@ -115,19 +115,13 @@ node tests/client-security.test.cjs
 
 They cover direct capture, Likes/Bookmarks source detection, concurrent scroll batches, source merging, export, reset, duplicate rendered posts, and rejection on unsupported X pages.
 
-## Local, public AI classification
+## AI classification with Sarvam Prism
 
-Anyone can use **Classify with AI** without an account or an API key. SignalShelf serves its classifier runtime and WebAssembly files from this app, then downloads the open-source `Xenova/mobilebert-uncased-mnli` model files to the visitor's browser. Classification runs locally. The first run takes longer while the model downloads; later runs reuse the browser cache. Saved posts are not sent to SignalShelf or an AI API.
+**Reorganize with AI** uses Sarvam Prism, a decision model built for yes/no and fixed-label decisions. It classifies CS relevance and computing topics using confidence probabilities. Items with uncertain relevance or no confident topic go to **Needs review**. Posts confidently identified as non-CS move to **Out of scope**, where they remain available and can be restored. Reclassification replaces generated topics, while the previous topics remain available through **Restore previous topics**.
 
-People choose the kind of classification they want before running it:
+Add your Sarvam API key in the classification dialog. The key is kept in the current tab’s session storage by default; you can opt to remember it in this browser or forget it later. SignalShelf calls Sarvam directly from the browser, so post text, author, and note are sent to Sarvam. The app has no server-side AI endpoint, and the key is never part of a library export. Do not paste the key into chat or commit it to the repository.
 
-- Topics
-- Content format
-- Reading intent
-- Reading shelf
-- Custom, comma-separated labels
-
-No sign-in, database, or server-side AI route is included. Each visitor’s library belongs only to their own browser profile.
+Sarvam documents Prism pricing at ₹4 per million input tokens and no output-token charge; check [Sarvam’s current pricing](https://docs.sarvam.ai/api/token-factory/decisions-api#limits-and-billing) before a large backfill.
 
 ## Anonymous usage measurement
 

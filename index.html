@@ -19,10 +19,12 @@
 
         <nav class="sidebar-nav" aria-label="Library shelves">
           <p class="nav-label">LIBRARY</p>
-          <button class="shelf-link is-active" type="button" data-view="all"><span>All saved</span><b id="all-count">0</b></button>
+          <button class="shelf-link is-active" type="button" data-view="all"><span>CS library</span><b id="all-count">0</b></button>
           <button class="shelf-link" type="button" data-view="read-next"><span>Read next</span><b id="next-count">0</b></button>
           <button class="shelf-link" type="button" data-view="inbox"><span>Inbox</span><b id="inbox-count">0</b></button>
           <button class="shelf-link" type="button" data-view="reference"><span>Reference</span><b id="reference-count">0</b></button>
+          <button class="shelf-link" type="button" data-view="needs-review"><span>Needs review</span><b id="review-count">0</b></button>
+          <button class="shelf-link" type="button" data-view="out-of-scope"><span>Out of scope</span><b id="out-of-scope-count">0</b></button>
         </nav>
 
         <section class="sidebar-section" aria-labelledby="source-heading">
@@ -35,10 +37,10 @@
         <div class="sidebar-footer">
           <button id="import-button" class="sidebar-action" type="button"><span aria-hidden="true">↥</span> Import old Likes / Bookmarks</button>
           <button id="export-button" class="sidebar-action" type="button"><span aria-hidden="true">↓</span> Export your library</button>
-          <button id="classify-button" class="sidebar-action" type="button"><span aria-hidden="true">✦</span> Classify with AI</button>
+          <button id="classify-button" class="sidebar-action" type="button"><span aria-hidden="true">✦</span> Reorganize with AI</button>
           <button id="restore-backup-button" class="sidebar-action" type="button" hidden><span aria-hidden="true">↶</span> Restore previous library</button>
           <input id="import-file" type="file" accept=".json,.csv" hidden />
-          <p class="privacy-note"><span aria-hidden="true"></span> Stored privately in this browser</p>
+          <p class="privacy-note"><span aria-hidden="true"></span> Library stored in this browser</p>
         </div>
       </aside>
 
@@ -127,18 +129,12 @@
 
     <dialog id="classify-dialog" class="capture-dialog classify-dialog" aria-labelledby="classify-title">
       <form id="classify-form" method="dialog">
-        <div class="dialog-header"><div><p class="eyebrow">LOCAL, PRIVATE AI</p><h2 id="classify-title">Choose what to classify.</h2></div><button class="icon-button" type="button" data-close-classify aria-label="Close classification options">×</button></div>
-        <p class="classify-intro">SignalShelf runs an open-source model in this browser. The first run downloads it; your saved posts are never sent to our server.</p>
-        <fieldset class="classification-options">
-          <legend>Classification type</legend>
-          <label><input type="radio" name="classification-mode" value="topics" checked /><span><strong>Topics</strong><small>Add subjects such as AI, engineering, career, and research.</small></span></label>
-          <label><input type="radio" name="classification-mode" value="format" /><span><strong>Content format</strong><small>Mark posts as a thread, tutorial, article, question, or announcement.</small></span></label>
-          <label><input type="radio" name="classification-mode" value="intent" /><span><strong>Reading intent</strong><small>Group posts for learning, reference, news, discussion, or inspiration.</small></span></label>
-          <label><input type="radio" name="classification-mode" value="reading" /><span><strong>Reading shelf</strong><small>Place each post in Inbox, Read next, or Reference.</small></span></label>
-          <label><input type="radio" name="classification-mode" value="custom" /><span><strong>My own labels</strong><small>Classify against the exact labels you provide.</small></span></label>
-        </fieldset>
-        <label id="custom-labels-field" class="form-field field-wide" hidden>Labels <small>Comma separated, for example: frontend, machine learning, startup idea</small><input id="custom-classification-labels" maxlength="500" placeholder="frontend, machine learning, startup idea" /></label>
-        <div class="dialog-footer"><p id="classify-count">Your whole library will be classified.</p><div class="dialog-actions"><button class="button button-secondary" type="button" data-close-classify>Cancel</button><button id="start-classification" class="button button-primary" type="submit">Classify locally <span aria-hidden="true">→</span></button></div></div>
+        <div class="dialog-header"><div><p class="eyebrow">SARVAM PRISM</p><h2 id="classify-title">Reorganize your CS library.</h2></div><button class="icon-button" type="button" data-close-classify aria-label="Close classification options">×</button></div>
+        <p class="classify-intro">SignalShelf sends each saved post’s text, author, and note directly from this browser to Sarvam Prism. It assigns CS topics and moves confidently non-CS posts to a reversible Out of scope shelf. Uncertain posts stay in Needs review.</p>
+        <label class="form-field field-wide" for="sarvam-api-key">Sarvam API key <span>Required</span><input id="sarvam-api-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste your Sarvam API key" /></label>
+        <div class="key-options"><label><input id="remember-sarvam-key" type="checkbox" /> Remember this key on this device</label><button id="forget-sarvam-key" class="text-button" type="button">Forget saved key</button></div>
+        <p class="classify-intro classify-privacy">Your key is used by this page to call Sarvam directly. It is not uploaded to SignalShelf or included in library exports. Sarvam receives the post text you classify. Prism costs ₹4 per million input tokens; the app shows an estimate when it finishes.</p>
+        <div class="dialog-footer"><p id="classify-count">Your whole library will be classified.</p><div class="dialog-actions"><button id="restore-classification-button" class="button button-secondary" type="button" hidden>Restore previous topics</button><button class="button button-secondary" type="button" data-close-classify>Cancel</button><button id="start-classification" class="button button-primary" type="submit">Reorganize library <span aria-hidden="true">→</span></button></div></div>
       </form>
     </dialog>
 

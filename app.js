@@ -22,13 +22,30 @@ const state = {
 };
 let editingId = null;
 const deletedItemKeys = loadDeletedItemKeys();
-let localClassifierPromise;
-const CLASSIFICATION_MODES = {
-  topics: { label: "topics", labels: ["artificial intelligence", "engineering", "data", "design", "product", "career", "research", "security", "startups", "tools"], multiLabel: true, prefix: "" },
-  format: { label: "content format", labels: ["article", "thread", "tutorial", "question", "announcement", "opinion", "resource"], multiLabel: false, prefix: "format: " },
-  intent: { label: "reading intent", labels: ["learn", "reference", "news", "discussion", "inspiration", "career growth"], multiLabel: false, prefix: "intent: " },
-  reading: { label: "reading shelf", labels: ["inbox", "read next", "reference"], multiLabel: false, shelf: true },
-};
+const SARVAM_API_URL = "https://api.sarvam.ai/v2/systemone";
+const SARVAM_SESSION_KEY = "signalshelf-sarvam-key-session-v1";
+const SARVAM_SAVED_KEY = "signalshelf-sarvam-key-v1";
+const CS_TOPICS = [
+  { id: "ai-ml", label: "artificial intelligence", description: "Artificial intelligence, machine learning, data science, or generative AI." },
+  { id: "algorithms-theory", label: "algorithms & theory", description: "Algorithms, data structures, complexity, programming contests, or computer science theory." },
+  { id: "data-databases", label: "data & databases", description: "Databases, data engineering, analytics infrastructure, or data management." },
+  { id: "developer-tools", label: "developer tools", description: "Developer tools, editors, build systems, testing tools, or coding assistants." },
+  { id: "security", label: "security & privacy", description: "Cybersecurity, application security, cryptography, or computing privacy." },
+  { id: "programming-languages", label: "programming languages", description: "Programming languages, compilers, runtimes, or language design." },
+  { id: "software-engineering", label: "software engineering", description: "Software architecture, code quality, testing practice, or engineering workflows." },
+  { id: "systems-infrastructure", label: "systems & infrastructure", description: "Operating systems, cloud, infrastructure, DevOps, or performance engineering." },
+  { id: "networks-distributed", label: "networks & distributed systems", description: "Computer networks, protocols, distributed systems, or reliability." },
+  { id: "web-mobile", label: "web & mobile", description: "Web development, browsers, frontend engineering, or mobile software." },
+  { id: "graphics-vision", label: "graphics & computer vision", description: "Computer graphics, visual computing, image processing, or computer vision." },
+  { id: "hardware-architecture", label: "hardware & architecture", description: "Computer architecture, chips, embedded systems, or hardware design." },
+  { id: "hci-product", label: "HCI & technical product", description: "Human-computer interaction, accessibility, UX research, or product design for software." },
+  { id: "cs-careers", label: "CS careers & industry", description: "Careers, hiring, or industry news specifically about computing and software work." },
+  { id: "other-computing", label: "other computing", description: "A meaningful computing or computer science topic not covered by the other labels." },
+];
+const CLASSIFICATION_BATCH_SIZE = 8;
+const CS_RELEVANT_THRESHOLD = 0.9;
+const CS_IRRELEVANT_THRESHOLD = 0.1;
+const TOPIC_THRESHOLD = 0.7;
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -47,8 +64,10 @@ const elements = {
   classifyDialog: $("#classify-dialog"),
   classifyForm: $("#classify-form"),
   classifyCount: $("#classify-count"),
-  customLabels: $("#custom-classification-labels"),
-  customLabelsField: $("#custom-labels-field"),
+  apiKey: $("#sarvam-api-key"),
+  rememberApiKey: $("#remember-sarvam-key"),
+  forgetApiKey: $("#forget-sarvam-key"),
+  restoreClassification: $("#restore-classification-button"),
 };
 
 function loadItems() {
@@ -161,9 +180,16 @@ function visibleItems() {
   const query = state.search.trim().toLowerCase();
   return state.items
     .filter((item) => {
-      const matchesView = state.view === "all" || item.status === state.view;
+      const classificationStatus = item.aiClassification?.status;
+      const matchesView = state.view === "all"
+        ? !["needs-review", "out-of-scope"].includes(classificationStatus)
+        : state.view === "needs-review"
+          ? classificationStatus === "needs-review"
+          : state.view === "out-of-scope"
+            ? classificationStatus === "out-of-scope"
+            : item.status === state.view && !["needs-review", "out-of-scope"].includes(classificationStatus);
       const matchesOrigin = normalizeOrigins(item.origin).some((origin) => state.selectedOrigins.has(origin));
-      const matchesTag = !state.tag || normalizeTopics(item.topics).includes(state.tag);
+      const matchesTag = ["needs-review", "out-of-scope"].includes(state.view) || !state.tag || normalizeTopics(item.topics).includes(state.tag);
       const searchable = [item.title, item.author, item.note, ...normalizeOrigins(item.origin), ...normalizeTopics(item.topics)].join(" ").toLowerCase();
       return matchesView && matchesOrigin && matchesTag && (!query || searchable.includes(query));
     })
@@ -176,7 +202,7 @@ function visibleItems() {
 }
 
 function renderQueue() {
-  const next = state.items.find((item) => item.status === "read-next") || state.items[0];
+  const next = state.items.find((item) => item.status === "read-next" && !["needs-review", "out-of-scope"].includes(item.aiClassification?.status)) || state.items.find((item) => !["needs-review", "out-of-scope"].includes(item.aiClassification?.status));
   if (!next) {
     elements.queue.innerHTML = `<p class="queue-label">READ NEXT</p><h2>Your shelf is clear.</h2>`;
     return;
@@ -191,10 +217,12 @@ function renderStats() {
   $("#stat-total").textContent = state.items.length;
   $("#stat-topics").textContent = topics.size;
   $("#stat-read").textContent = `${readPercentage}%`;
-  $("#all-count").textContent = state.items.length;
-  $("#next-count").textContent = state.items.filter((item) => item.status === "read-next").length;
-  $("#inbox-count").textContent = state.items.filter((item) => item.status === "inbox").length;
-  $("#reference-count").textContent = state.items.filter((item) => item.status === "reference").length;
+  $("#all-count").textContent = state.items.filter((item) => !["needs-review", "out-of-scope"].includes(item.aiClassification?.status)).length;
+  $("#next-count").textContent = state.items.filter((item) => item.status === "read-next" && !["needs-review", "out-of-scope"].includes(item.aiClassification?.status)).length;
+  $("#inbox-count").textContent = state.items.filter((item) => item.status === "inbox" && !["needs-review", "out-of-scope"].includes(item.aiClassification?.status)).length;
+  $("#reference-count").textContent = state.items.filter((item) => item.status === "reference" && !["needs-review", "out-of-scope"].includes(item.aiClassification?.status)).length;
+  $("#review-count").textContent = state.items.filter((item) => item.aiClassification?.status === "needs-review").length;
+  $("#out-of-scope-count").textContent = state.items.filter((item) => item.aiClassification?.status === "out-of-scope").length;
 }
 
 function renderTagOptions() {
@@ -207,8 +235,8 @@ function renderTagOptions() {
 
 function renderLibrary() {
   const items = visibleItems();
-  const labels = { all: "All saved", "read-next": "Read next", inbox: "Inbox", reference: "Reference" };
-  elements.title.textContent = labels[state.view];
+  const labels = { all: "CS library", "read-next": "Read next", inbox: "Inbox", reference: "Reference", "needs-review": "Needs review", "out-of-scope": "Out of scope" };
+  elements.title.textContent = labels[state.view] || "CS library";
   $("#visible-count").textContent = items.length;
   elements.grid.classList.toggle("is-compact", state.layout === "compact");
   elements.grid.innerHTML = "";
@@ -230,7 +258,8 @@ function createCard(item, index) {
   fragment.querySelector(".card-note").textContent = item.note || "No note yet—open it when you have a quiet moment.";
   fragment.querySelector(".tag-list").innerHTML = topics.slice(0, 3).map((topic) => `<span class="tag">${escapeHtml(titleCase(topic))}</span>`).join("");
   const url = getItemUrl(item);
-  fragment.querySelector(".card-actions").innerHTML = `${url ? `<a class="action-button" href="${safeUrl(url)}" target="_blank" rel="noreferrer">Open</a>` : ""}<button class="action-button" type="button" data-action="edit" data-id="${escapeAttribute(item.id)}">Organize</button><button class="action-button" type="button" data-action="toggle-read" data-id="${escapeAttribute(item.id)}">${item.status === "read" ? "Unread" : "Read"}</button>`;
+  const restoreButton = item.aiClassification?.status === "out-of-scope" ? `<button class="action-button" type="button" data-action="restore-scope" data-id="${escapeAttribute(item.id)}">Restore to library</button>` : "";
+  fragment.querySelector(".card-actions").innerHTML = `${url ? `<a class="action-button" href="${safeUrl(url)}" target="_blank" rel="noreferrer">Open</a>` : ""}<button class="action-button" type="button" data-action="edit" data-id="${escapeAttribute(item.id)}">Organize</button><button class="action-button" type="button" data-action="toggle-read" data-id="${escapeAttribute(item.id)}">${item.status === "read" ? "Unread" : "Read"}</button>${restoreButton}`;
   fragment.querySelector(".more-button").addEventListener("click", (event) => openCardMenu(item.id, event.currentTarget));
   return fragment;
 }
@@ -322,80 +351,181 @@ function showToast(message) {
 
 function openClassificationDialog() {
   if (!state.items.length) return showToast("Your library is empty.");
-  elements.classifyCount.textContent = `${state.items.length} saved signal${state.items.length === 1 ? "" : "s"} will be classified locally.`;
+  elements.classifyCount.textContent = `${state.items.length} saved signal${state.items.length === 1 ? "" : "s"} will be sent to Sarvam for classification.`;
+  elements.restoreClassification.hidden = !state.items.some((item) => item.aiClassification);
   if (!elements.classifyDialog.open) elements.classifyDialog.showModal();
 }
 
-function selectedClassificationConfig() {
-  const mode = document.querySelector('input[name="classification-mode"]:checked')?.value || "topics";
-  if (mode !== "custom") return CLASSIFICATION_MODES[mode];
-  const labels = elements.customLabels.value.split(",").map((label) => label.trim()).filter(Boolean);
-  if (labels.length < 2) throw new Error("Add at least two comma-separated labels.");
-  if (labels.length > 20) throw new Error("Use 20 labels or fewer for a useful local classification.");
-  return { label: "custom labels", labels, multiLabel: true, prefix: "" };
+function loadSarvamApiKey() {
+  return localStorage.getItem(SARVAM_SAVED_KEY) || sessionStorage.getItem(SARVAM_SESSION_KEY) || "";
 }
 
-function classificationText(item) {
-  return [item.title, item.note, item.author].filter(Boolean).join(". ").slice(0, 1200);
+function saveSarvamApiKey(value) {
+  const apiKey = value.trim();
+  if (!apiKey) throw new Error("Enter your Sarvam API key first.");
+  sessionStorage.setItem(SARVAM_SESSION_KEY, apiKey);
+  if (elements.rememberApiKey.checked) localStorage.setItem(SARVAM_SAVED_KEY, apiKey);
+  else localStorage.removeItem(SARVAM_SAVED_KEY);
+  return apiKey;
 }
 
-function applyLocalClassification(item, result, config) {
-  if (!result || !Array.isArray(result.labels) || !Array.isArray(result.scores)) return;
-  const accepted = result.labels.filter((label, index) => config.multiLabel ? result.scores[index] >= 0.55 : index === 0);
-  if (!accepted.length) return;
-  if (config.shelf) {
-    const status = accepted[0].replace(" ", "-");
-    item.status = status === "read-next" ? "read-next" : status;
-  } else {
-    const labels = accepted.map((label) => `${config.prefix || ""}${label}`);
-    item.topics = normalizeTopics([...normalizeTopics(item.topics), ...labels]);
-  }
-  item.localClassification = { type: config.label, labels: accepted, updatedAt: new Date().toISOString() };
-}
-
-async function getLocalClassifier() {
-  if (!localClassifierPromise) {
-    localClassifierPromise = import("/vendor/transformers.js")
-      .then(({ pipeline }) => pipeline("zero-shot-classification", "Xenova/mobilebert-uncased-mnli", {
-        progress_callback: (progress) => {
-          if (progress?.status === "progress" && Number.isFinite(progress.progress)) {
-            elements.classify.textContent = `Downloading model ${Math.round(progress.progress)}%`;
-          }
+async function classifySarvamBatch(items, apiKey) {
+  const stateItems = items.map((item, index) => ({
+    index,
+    title: String(item.title || "").slice(0, 800),
+    author: String(item.author || "").slice(0, 120),
+    note: String(item.note || "").slice(0, 500),
+  }));
+  const questions = {};
+  items.forEach((_item, index) => {
+    const prefix = `item_${index}`;
+    questions[`${prefix}_cs_related`] = {
+      type: "noul",
+      instructions: `Is item ${index} primarily about computer science, computing, software, or technology? Do not count generic lifestyle, politics, entertainment, or career advice as CS-related.`,
+      criteria: {
+        true: "The post is meaningfully about computer science, software, computing, or a technical field.",
+        false: "The post is not meaningfully about computer science, software, computing, or a technical field.",
+      },
+    };
+    CS_TOPICS.forEach((topic) => {
+      questions[`${prefix}_topic_${topic.id}`] = {
+        type: "noul",
+        instructions: `Is item ${index} substantially about this topic: ${topic.label}?`,
+        criteria: {
+          true: topic.description,
+          false: `The post is not substantially about ${topic.label}.`,
         },
-      }))
-      .catch((error) => {
-        localClassifierPromise = null;
-        throw error;
-      });
+      };
+    });
+  });
+
+  const response = await fetch(SARVAM_API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "api-subscription-key": apiKey },
+    body: JSON.stringify({ model: "sarvam-prism", state: { items: stateItems }, questions }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = payload.message || payload.error?.message || payload.error || `HTTP ${response.status}`;
+    throw new Error(`Sarvam request failed: ${detail}`);
   }
-  return localClassifierPromise;
+  if (!payload.answers || typeof payload.answers !== "object") throw new Error("Sarvam returned an invalid classification response.");
+  return { answers: payload.answers, inputTokens: Number(payload.usage?.input_tokens) || 0 };
 }
 
-async function classifyLibrary(config) {
+function answerProbability(answer) {
+  const probability = Number(answer?.noul);
+  if (!Number.isFinite(probability) || probability < 0 || probability > 1) {
+    throw new Error("Sarvam returned a missing or invalid probability.");
+  }
+  return probability;
+}
+
+function classifyItemResult(item, answers, index) {
+  const prefix = `item_${index}`;
+  const csProbability = answerProbability(answers[`${prefix}_cs_related`]);
+  const topicProbabilities = Object.fromEntries(CS_TOPICS.map((topic) => [
+    topic.label,
+    answerProbability(answers[`${prefix}_topic_${topic.id}`]),
+  ]));
+  let status = "needs-review";
+  let topics = normalizeTopics(item.topics);
+  if (csProbability <= CS_IRRELEVANT_THRESHOLD) {
+    status = "out-of-scope";
+    topics = [];
+  } else if (csProbability >= CS_RELEVANT_THRESHOLD) {
+    const acceptedTopics = Object.entries(topicProbabilities)
+      .filter(([, probability]) => probability >= TOPIC_THRESHOLD)
+      .map(([topic]) => topic);
+    if (acceptedTopics.length) {
+      status = "in-scope";
+      topics = acceptedTopics;
+    }
+  }
+  const previousTopics = item.aiClassification?.previousTopics || normalizeTopics(item.topics);
+  const classified = {
+    ...item,
+    topics,
+    aiClassification: {
+      provider: "Sarvam",
+      model: "sarvam-prism",
+      status,
+      csRelatedProbability: csProbability,
+      topicProbabilities,
+      previousTopics,
+      updatedAt: new Date().toISOString(),
+    },
+  };
+  delete classified.localClassification;
+  return classified;
+}
+
+async function classifyLibrary() {
   const originalLabel = elements.classify.textContent;
   elements.classify.disabled = true;
+  const startButton = $("#start-classification");
+  startButton.disabled = true;
   let processed = 0;
+  let inputTokens = 0;
   try {
-    elements.classify.textContent = "Loading local model…";
-    const classifier = await getLocalClassifier();
-    for (let start = 0; start < state.items.length; start += 8) {
-      const batch = state.items.slice(start, start + 8);
-      const output = await classifier(batch.map(classificationText), config.labels, { multi_label: config.multiLabel });
-      const results = Array.isArray(output) ? output : [output];
-      batch.forEach((item, index) => applyLocalClassification(item, results[index], config));
+    const apiKey = saveSarvamApiKey(elements.apiKey.value);
+    const reclassified = [];
+    for (let start = 0; start < state.items.length; start += CLASSIFICATION_BATCH_SIZE) {
+      if (start > 0) await new Promise((resolve) => window.setTimeout(resolve, 1050));
+      const batch = state.items.slice(start, start + CLASSIFICATION_BATCH_SIZE);
+      const result = await classifySarvamBatch(batch, apiKey);
+      inputTokens += result.inputTokens;
+      const answers = result.answers;
+      const results = batch.map((_item, index) => classifyItemResult(batch[index], answers, index));
+      reclassified.push(...results);
       processed += batch.length;
       elements.classify.textContent = `Classifying ${processed}/${state.items.length}`;
+      elements.classifyCount.textContent = `Classifying ${processed} of ${state.items.length} saved signals…`;
     }
+    state.items = reclassified;
     persist();
     renderTagOptions();
     renderLibrary();
-    showToast(`Classified ${processed} signals by ${config.label}, locally in this browser.`);
+    const needsReview = state.items.filter((item) => item.aiClassification?.status === "needs-review").length;
+    const outOfScope = state.items.filter((item) => item.aiClassification?.status === "out-of-scope").length;
+    const estimatedCost = (inputTokens * 4 / 1_000_000).toFixed(4);
+    showToast(`Reorganized ${processed} signals. ${outOfScope} out of scope; ${needsReview} need review. Estimated Sarvam cost ₹${estimatedCost}.`);
+    elements.classifyDialog.close();
   } catch (error) {
-    showToast(`Could not run the local model: ${error.message}`);
+    showToast(`Could not reorganize the library: ${error.message}`);
   } finally {
     elements.classify.disabled = false;
     elements.classify.textContent = originalLabel;
+    startButton.disabled = false;
+    elements.classifyCount.textContent = `${state.items.length} saved signal${state.items.length === 1 ? "" : "s"} will be sent to Sarvam for classification.`;
   }
+}
+
+function restorePreviousClassification() {
+  let restored = 0;
+  state.items.forEach((item) => {
+    if (!item.aiClassification) return;
+    item.topics = normalizeTopics(item.aiClassification.previousTopics);
+    delete item.aiClassification;
+    restored += 1;
+  });
+  if (!restored) return showToast("There is no previous organization to restore.");
+  persist();
+  renderTagOptions();
+  renderLibrary();
+  elements.classifyDialog.close();
+  showToast(`Restored the previous topics for ${restored} signals.`);
+}
+
+function restoreOutOfScopeItem(id) {
+  const item = state.items.find((entry) => entry.id === id);
+  if (!item || item.aiClassification?.status !== "out-of-scope") return;
+  item.topics = normalizeTopics(item.aiClassification.previousTopics);
+  delete item.aiClassification;
+  persist();
+  renderTagOptions();
+  renderLibrary();
+  showToast("Restored to the CS library.");
 }
 
 function openCapture(itemId = null) {
@@ -443,6 +573,7 @@ function normalizeItem(rawItem) {
     outbound_url: String(rawItem.outbound_url || rawItem.article_url || "").trim(),
     postedAt,
     capturedAt: String(rawItem.capturedAt || rawItem.captured_at || new Date().toISOString().slice(0, 10)).slice(0, 10),
+    ...(rawItem.aiClassification && typeof rawItem.aiClassification === "object" ? { aiClassification: rawItem.aiClassification } : {}),
   };
 }
 
@@ -641,6 +772,8 @@ $$('.view-switcher button').forEach((button) => button.addEventListener("click",
   renderLibrary();
 }));
 elements.grid.addEventListener("click", (event) => {
+  const restoreScope = event.target.closest("[data-action='restore-scope']");
+  if (restoreScope) restoreOutOfScopeItem(restoreScope.dataset.id);
   const toggle = event.target.closest("[data-action='toggle-read']");
   if (toggle) toggleRead(toggle.dataset.id);
   const edit = event.target.closest("[data-action='edit']");
@@ -664,17 +797,16 @@ elements.classify?.addEventListener("click", openClassificationDialog);
 $$('[data-close-classify]').forEach((button) => button.addEventListener("click", () => elements.classifyDialog.close()));
 elements.classifyForm?.addEventListener("submit", (event) => {
   event.preventDefault();
-  try {
-    const config = selectedClassificationConfig();
-    elements.classifyDialog.close();
-    classifyLibrary(config);
-  } catch (error) {
-    showToast(error.message);
-  }
+  classifyLibrary();
 });
-$$('input[name="classification-mode"]').forEach((input) => input.addEventListener("change", () => {
-  elements.customLabelsField.hidden = document.querySelector('input[name="classification-mode"]:checked')?.value !== "custom";
-}));
+elements.forgetApiKey?.addEventListener("click", () => {
+  localStorage.removeItem(SARVAM_SAVED_KEY);
+  sessionStorage.removeItem(SARVAM_SESSION_KEY);
+  elements.apiKey.value = "";
+  elements.rememberApiKey.checked = false;
+  showToast("Forgot the Sarvam API key.");
+});
+elements.restoreClassification?.addEventListener("click", restorePreviousClassification);
 document.addEventListener("keydown", (event) => {
   const editable = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
   if (event.key === "/" && !editable) { event.preventDefault(); elements.search.focus(); }
@@ -682,6 +814,9 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") { closeCapture(); closeCardMenu(); }
 });
 
+const rememberedSarvamKey = localStorage.getItem(SARVAM_SAVED_KEY) || "";
+elements.apiKey.value = rememberedSarvamKey || sessionStorage.getItem(SARVAM_SESSION_KEY) || "";
+elements.rememberApiKey.checked = Boolean(rememberedSarvamKey);
 consumeExtensionCapture();
 renderTagOptions();
 renderLibrary();
