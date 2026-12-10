@@ -23,13 +23,15 @@
       <p>You can clear an unfinished history collection in the extension. You can manage saved library items in SignalShelf, export them, or clear the app's browser storage. Removing the extension may remove its local extension storage; files you downloaded and items stored by the website remain under your control.</p>
 
       <h2>Optional AI classification in the web app</h2>
-      <p>If you choose <strong>Reorganize with AI</strong> in SignalShelf, the app sends post text, author, and notes directly from your browser to Sarvam Prism using the API key you enter. SignalShelf does not receive or store that key. The key is kept in the current tab's session storage unless you choose to remember it in browser storage. Sarvam processes the classification request under its own terms and privacy practices. The extension itself does not call Sarvam.</p>
+      <p>If you choose <strong>Reorganize with AI</strong>, SignalShelf sends each selected post's text, displayed author, and your note directly from your browser to the provider you choose: Sarvam Prism, OpenAI, Google Gemini, or OpenRouter. Your API key is sent directly to that provider for authentication. SignalShelf's servers do not receive or store the key or classification request. The key is held in the page's memory for the current page session only; SignalShelf does not write it to browser storage, and it is cleared when you close or reload the page.</p>
+      <p>The selected provider receives the classification input and may also process request metadata such as your IP address under its own terms, retention settings, and privacy practices. OpenRouter may route the input to the model provider you select there. You are responsible for reviewing the selected provider's data practices, model ID, and charges. SignalShelf validates the returned labels, but model classifications can be wrong; uncertain items remain in Needs review.</p>
+      <p>Browser-based BYOK does not provide server-side secret protection. The key is available to the SignalShelf page while in use and could be exposed by compromised page code or a browser extension. Use a separate provider key with an appropriate usage or spending limit. The SignalShelf extension does not call any AI provider.</p>
 
       <h2>Analytics</h2>
       <p>If Vercel Web Analytics is enabled for the website, Vercel receives aggregate page-view measurement. The analytics integration does not receive library items or classification input.</p>
 
       <h2>Sharing and sale</h2>
-      <p>SignalShelf does not sell your library content. The extension does not share saved posts with SignalShelf or other third parties. The optional AI classification and website analytics described above are separate web app features.</p>
+      <p>SignalShelf does not sell your library content. The extension does not send saved posts to a SignalShelf server; it transfers queued captures to the web app in your browser. AI classification happens only when you start it in the web app, and the selected provider receives the post text, displayed author, and note for that request. Website analytics, if enabled, receives aggregate page-view measurement and not library content or classification input.</p>
 
       <h2>Changes and contact</h2>
       <p>This policy may be updated when the product's data practices change. For questions or support, use the <a href="https://github.com/siddharthg2309/x-extension/issues">SignalShelf GitHub issue tracker</a>.</p>

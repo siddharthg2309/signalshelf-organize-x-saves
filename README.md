@@ -25,8 +25,8 @@ SignalShelf is not currently distributed through the Chrome Web Store. To use th
 2. In Chrome, open `chrome://extensions`.
 3. Enable **Developer mode**.
 4. Select **Load unpacked** and choose the unzipped [`extension/`](extension/) folder.
-5. Open the SignalShelf extension popup and set **SignalShelf app URL** to `https://x-extension.vercel.app`.
-6. On an X post, press `Alt+Shift+S` (macOS: `Option+Shift+S`) or use **Save current X post** in the popup.
+5. On an X post, press `Alt+Shift+S` (macOS: `Option+Shift+S`) or use **Save current X post** in the popup.
+6. Choose **Open SignalShelf library** in the popup to move queued captures into the app on this device.
 
 Chrome displays a Developer Mode warning for manually installed extensions. To update later, download the latest repository version and select **Reload** for SignalShelf in `chrome://extensions`.
 
@@ -95,12 +95,14 @@ SignalShelf is designed so that one person’s library does not become a service
 
 | Component | Where data lives | What leaves the browser |
 | --- | --- | --- |
-| Web library | `localStorage` for the SignalShelf site origin | Nothing unless the user explicitly imports/exports or opens a link |
+| Web library | `localStorage` for the SignalShelf site origin | Nothing unless the user explicitly starts AI classification, imports/exports, or opens an external link |
 | Chrome extension | `chrome.storage.local` in that Chrome profile | Nothing; it passes captures to the local web app in the same browser |
-| AI classification | SignalShelf’s browser app calls Sarvam Prism directly with your API key | Post text, author, and note are sent to Sarvam for classification; SignalShelf has no AI server |
+| AI classification | SignalShelf’s browser app calls Sarvam Prism, OpenAI, Google Gemini, or OpenRouter directly with your matching API key | Post text, author, and note are sent to the selected provider for classification; SignalShelf has no AI server |
 | Usage measurement | Vercel’s aggregated analytics service | Anonymous page-view metadata only—never library items or classifier input |
 
 There are no SignalShelf accounts, remote user profiles, application database, X credentials, or server-side AI endpoint. See [SECURITY.md](SECURITY.md) for the security boundary and tradeoffs.
+
+See the [SignalShelf privacy policy](privacy.html) for details about extension storage, the companion app, optional analytics, and AI classification.
 
 
 ## Verification
@@ -115,13 +117,13 @@ node tests/client-security.test.cjs
 
 They cover direct capture, Likes/Bookmarks source detection, concurrent scroll batches, source merging, export, reset, duplicate rendered posts, and rejection on unsupported X pages.
 
-## AI classification with Sarvam Prism
+## AI classification with your own provider key
 
-**Reorganize with AI** uses Sarvam Prism, a decision model built for yes/no and fixed-label decisions. It classifies CS relevance and computing topics using confidence probabilities. Items with uncertain relevance or no confident topic go to **Needs review**. Posts confidently identified as non-CS move to **Out of scope**, where they remain available and can be restored. Reclassification replaces generated topics, while the previous topics remain available through **Restore previous topics**.
+**Reorganize with AI** supports Sarvam Prism, OpenAI, Google Gemini, and OpenRouter. Choose the provider, enter the model ID when needed, and provide your own key for that provider. Keys are not interchangeable. Sarvam Prism uses typed decisions and calibrated probabilities; the other providers return structured JSON and self-reported confidence, which is not calibrated. SignalShelf uses a stricter threshold for those models, and uncertain posts go to **Needs review**. Posts confidently identified as non-CS move to **Out of scope**, where they remain available and can be restored. Reclassification replaces generated topics, while the previous topics remain available through **Restore previous topics**.
 
-Add your Sarvam API key in the classification dialog. The key is kept in the current tab’s session storage by default; you can opt to remember it in this browser or forget it later. SignalShelf calls Sarvam directly from the browser, so post text, author, and note are sent to Sarvam. The app has no server-side AI endpoint, and the key is never part of a library export. Do not paste the key into chat or commit it to the repository.
+SignalShelf calls the selected provider directly from the browser, so post text, author, and note are sent to that provider. SignalShelf never receives the key and does not write it to local or session storage; the key stays in page memory and is discarded when the page closes or reloads. It can still be accessed by the page while in use and could be exposed by compromised page code or a browser extension. Use a separate key with a spending limit, and review the selected provider's data terms and model support. OpenRouter may route requests to the model provider you select there.
 
-Sarvam documents Prism pricing at ₹4 per million input tokens and no output-token charge; check [Sarvam’s current pricing](https://docs.sarvam.ai/api/token-factory/decisions-api#limits-and-billing) before a large backfill.
+Each provider bills according to its own rates. Sarvam currently documents Prism at ₹4 per million input tokens and no output-token charge; check [Sarvam’s current pricing](https://docs.sarvam.ai/api/token-factory/decisions-api#limits-and-billing) before a large backfill.
 
 ## Anonymous usage measurement
 
